@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
@@ -16,18 +18,45 @@ class OnboardingController extends GetxController {
   final RxInt currentIndex = 0.obs;
   final RxBool isLoading = true.obs;
 
+  StreamSubscription? _onboardingSettingsSub;
+  final RxBool isOnboarding1Active = false.obs;
+  final RxBool isOnboarding2Active = false.obs;
+  final RxBool isOnboarding3Active = true.obs;
+  final RxBool isConfigLoaded = false.obs;
+
   @override
   void onInit() {
     super.onInit();
+    _listenToOnboardingSettings();
     _loadStaticSlides();
   }
 
+  void _listenToOnboardingSettings() {
+    try {
+      _onboardingSettingsSub = FirebaseFirestore.instance
+          .collection('main_buttons_settings')
+          .doc('onboarding')
+          .snapshots()
+          .listen(
+        (snapshot) {
+          if (snapshot.exists && snapshot.data() != null) {
+            final data = snapshot.data()!;
+            isOnboarding1Active.value = data['onboarding1'] == true;
+            isOnboarding2Active.value = data['onboarding2'] == true;
+            isOnboarding3Active.value = data['onboarding3'] == true;
+          }
+          isConfigLoaded.value = true;
+        },
+        onError: (e) {
+          isConfigLoaded.value = true;
+        },
+      );
+    } catch (_) {
+      isConfigLoaded.value = true;
+    }
+  }
+
   void _loadStaticSlides() {
-    // Note: We need a context to access translations. Since GetX controllers
-    // don't have context in onInit reliably, we can initialize them when the view is built
-    // or just use Get.context! if available. But since we need translations,
-    // let's just initialize them lazily in a getter or passing context.
-    // For now, we will wait until the next frame to safely access Get.context.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (Get.context != null) {
         final l10n = AppLocalizations.of(Get.context!)!;
@@ -38,26 +67,23 @@ class OnboardingController extends GetxController {
             description: l10n.onboarding1Desc,
             imageUrl: 'assets/images/onboarding/onboarding1.png',
             order: 1,
-            isActive: true,
+            isActive: isOnboarding1Active.value,
           ),
-          // We can add more slides here if needed, but for now we have slide 1.
-          // To make the dots work as in the screenshot, I'll add placeholder slides
-          // or just 3 identical slides until the user provides the rest.
           OnboardingSlideModel(
             id: '2',
             title: 'Second Screen',
             description: 'This is the second screen.',
-            imageUrl: 'assets/images/onboarding/onboarding1.png',
+            imageUrl: 'assets/images/onboarding/onboarding2.png',
             order: 2,
-            isActive: true,
+            isActive: isOnboarding2Active.value,
           ),
           OnboardingSlideModel(
             id: '3',
             title: 'Third Screen',
             description: 'This is the third screen.',
-            imageUrl: 'assets/images/onboarding/onboarding1.png',
+            imageUrl: 'assets/images/onboarding/onboarding3.png',
             order: 3,
-            isActive: true,
+            isActive: isOnboarding3Active.value,
           ),
         ]);
         isLoading.value = false;
@@ -96,6 +122,7 @@ class OnboardingController extends GetxController {
 
   @override
   void onClose() {
+    _onboardingSettingsSub?.cancel();
     pageController.dispose();
     super.onClose();
   }
