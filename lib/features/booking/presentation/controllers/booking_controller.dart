@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:get/get.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../services/data/models/department_model.dart';
 import '../../../services/data/services/fs_specialized_cache.dart';
+import '../../../services/data/services/fs_services_firestore_service.dart';
 import '../../data/models/booking_service_model.dart';
 import '../../data/services/booking_service.dart';
 import '../screens/radiology_services_screen.dart';
@@ -17,25 +19,59 @@ class BookingController extends GetxController {
   final selectedIndex = (-1).obs;
 
   final isLoading = false.obs;
+  StreamSubscription? _servicesSub;
 
   @override
   void onInit() {
     super.onInit();
-    _preloadServices();
+    _startListening();
   }
 
-  void _preloadServices() async {
-    await loadServices(forceRefresh: false);
+  void _startListening() {
+    isLoading.value = true;
+    _servicesSub = ServicesFirestoreService().streamServices().listen(
+      (list) {
+        final availableServices = list
+            .where((s) => s.available)
+            .map((e) => BookingServiceModel(
+                  id: e.id,
+                  titleEn: e.titleEn,
+                  titleAr: e.titleAr,
+                  titleHe: e.titleHe,
+                  descriptionEn: e.descriptionEn,
+                  descriptionAr: e.descriptionAr,
+                  descriptionHe: e.descriptionHe,
+                  category: BookingService.mapCategory(e.id),
+                  image: e.image,
+                  price: e.price,
+                  available: e.available,
+                ))
+            .toList();
+
+        services.assignAll(availableServices);
+        isLoading.value = false;
+      },
+      onError: (e) {
+        loadServices(forceRefresh: false);
+      },
+    );
   }
 
   Future<void> loadServices({bool forceRefresh = true}) async {
     try {
-      isLoading.value = true;
+      if (services.isEmpty) isLoading.value = true;
+      if (forceRefresh) BookingService.clearCache();
       final data = await BookingService.getServices(forceRefresh: forceRefresh);
-      services.assignAll(data);
+      services.assignAll(data.where((s) => s.available).toList());
     } finally {
       isLoading.value = false;
     }
+  }
+
+  @override
+  void onClose() {
+    _servicesSub?.cancel();
+    super.onClose();
   }
 
   void selectService(int index) {

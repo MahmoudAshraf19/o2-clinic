@@ -11,6 +11,7 @@ class BookingServiceModel {
   final String category;
   final String image;
   final String price;
+  final bool available;
 
   BookingServiceModel({
     required this.id,
@@ -23,6 +24,7 @@ class BookingServiceModel {
     required this.category,
     required this.image,
     required this.price,
+    this.available = true,
   });
 
   String get title {

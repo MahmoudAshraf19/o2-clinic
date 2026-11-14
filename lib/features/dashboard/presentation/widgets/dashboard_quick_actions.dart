@@ -24,6 +24,10 @@ class DashboardQuickActions extends StatelessWidget {
     return Obx(() {
       final items = controller.quickActions;
 
+      if (items.isEmpty) {
+        return const SizedBox.shrink();
+      }
+
       return GridView.builder(
         itemCount: items.length,
         shrinkWrap: true,

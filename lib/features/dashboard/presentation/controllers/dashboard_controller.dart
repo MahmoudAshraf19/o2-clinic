@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:get/get.dart';
 
 import '../../../../common/models/fs_doctor_model.dart';
@@ -25,6 +27,10 @@ class DashboardController extends GetxController {
   final RxList<DashboardPromoModel> promos = <DashboardPromoModel>[].obs;
   final RxList<DashboardQuickActionModel> quickActions =
       <DashboardQuickActionModel>[].obs;
+  final List<DashboardQuickActionModel> _allQuickActions = [];
+  Map<String, dynamic> _latestButtonsSettings = {};
+  StreamSubscription? _buttonsSub;
+
   final RxList<DoctorModel> topDoctors = <DoctorModel>[].obs;
   final RxList<DoctorModel> upcomingDoctors = <DoctorModel>[].obs;
   final RxList<DashboardSpecialtyModel> specialties =
@@ -39,6 +45,7 @@ class DashboardController extends GetxController {
   void onInit() {
     super.onInit();
     loadDashboard();
+    _listenToButtonsSettings();
 
     // Listen for language changes to instantly update static UI translations
     final localeController = Get.find<LocaleController>();
@@ -47,12 +54,97 @@ class DashboardController extends GetxController {
     });
   }
 
+  void _listenToButtonsSettings() {
+    _buttonsSub = FirebaseFirestore.instance
+        .collection('main_buttons_settings')
+        .doc('buttons')
+        .snapshots()
+        .listen(
+      (snapshot) {
+        if (snapshot.exists && snapshot.data() != null) {
+          _applyButtonsFilter(snapshot.data()!);
+        } else {
+          _applyButtonsFilter({});
+        }
+      },
+      onError: (e) {
+        // on error, keep default
+      },
+    );
+  }
+
+  void _applyButtonsFilter(Map<String, dynamic> settings) {
+    _latestButtonsSettings = settings;
+    if (_allQuickActions.isEmpty) return;
+
+    if (settings.isEmpty) {
+      quickActions.assignAll(_allQuickActions);
+      return;
+    }
+
+    final filtered = _allQuickActions.where((item) {
+      switch (item.id) {
+        case 'location':
+          return _getBool(settings, ['location_available', 'location']);
+        case 'doctor':
+          return _getBool(settings, ['search_available', 'doctor_available', 'doctor']);
+        case 'radiology':
+          return _getBool(settings, [
+            'Book_xray_available',
+            'book_xray_available',
+            'radiology_available',
+            'radiology'
+          ]);
+        case 'lab':
+          return _getBool(settings, ['lab_available', 'lab']);
+        case 'medical_device':
+          return _getBool(settings, [
+            'medical_devices_available',
+            'medical_device_available',
+            'medical_device'
+          ]);
+        case 'appointments':
+          return _getBool(settings, [
+            'my_appointment_available',
+            'my_appointments_available',
+            'appointments_available',
+            'appointments'
+          ]);
+        default:
+          return true;
+      }
+    }).toList();
+
+    quickActions.assignAll(filtered);
+  }
+
+  bool _getBool(Map<String, dynamic> settings, List<String> keys) {
+    for (final key in keys) {
+      if (settings.containsKey(key)) {
+        final val = settings[key];
+        if (val is bool) return val;
+        if (val is String) return val.toLowerCase() == 'true';
+        if (val is num) return val == 1;
+      }
+    }
+    return true;
+  }
+
   Future<void> loadLocalStaticData() async {
     final data = await service.getDashboardData();
     promos.assignAll(data.promos);
-    quickActions.assignAll(data.quickActions);
+    _allQuickActions
+      ..clear()
+      ..addAll(data.quickActions);
+    _applyButtonsFilter(_latestButtonsSettings);
     specialties.assignAll(data.specialties);
     healthChips.assignAll(data.healthChips);
+  }
+
+  @override
+  void onClose() {
+    _buttonsSub?.cancel();
+    super.onClose();
   }
 
   Future<void> loadDashboard() async {

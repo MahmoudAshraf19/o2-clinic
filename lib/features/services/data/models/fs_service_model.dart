@@ -8,6 +8,7 @@ class ServiceModel {
   final String descriptionHe;
   final String image;
   final String price;
+  final bool available;
 
   ServiceModel({
     required this.id,
@@ -19,9 +20,14 @@ class ServiceModel {
     required this.descriptionHe,
     required this.image,
     required this.price,
+    this.available = true,
   });
 
   factory ServiceModel.fromMap(Map<String, dynamic> map) {
+    final rawAvailable = map['available'];
+    final isAvailable = rawAvailable == null
+        ? true
+        : (rawAvailable == true || rawAvailable == 'true');
     return ServiceModel(
       id: map['id'] ?? '',
       titleEn: map['title_en'] ?? '',
@@ -32,6 +38,7 @@ class ServiceModel {
       descriptionHe: map['description_he'] ?? '',
       image: map['image'] ?? '',
       price: map['price']?.toString() ?? '0',
+      available: isAvailable,
     );
   }
 
@@ -46,6 +53,7 @@ class ServiceModel {
       'description_he': descriptionHe,
       'image': image,
       'price': price,
+      'available': available,
     };
   }
 }

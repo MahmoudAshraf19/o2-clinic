@@ -239,14 +239,21 @@ class LoginScreen extends GetView<LoginController> {
                   const SizedBox(height: 32),
 
                   // Bottom buttons (Doctor / Guest) stacked
-                  _outlinedButton(
-                    text: l10n.loginAsDoctor,
-                    isDarkMode: isDarkMode,
-                    onPressed: () {
-                      Get.toNamed(AppRoutes.doctorLogin);
-                    },
-                  ),
-                  const SizedBox(height: 16),
+                  Obx(() {
+                    if (!controller.isDoctorLoginAvailable.value) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _outlinedButton(
+                        text: l10n.loginAsDoctor,
+                        isDarkMode: isDarkMode,
+                        onPressed: () {
+                          Get.toNamed(AppRoutes.doctorLogin);
+                        },
+                      ),
+                    );
+                  }),
                   _outlinedButton(
                     text: l10n.continueAsGuest,
                     isDarkMode: isDarkMode,

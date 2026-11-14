@@ -103,14 +103,6 @@ class DashboardProfileScreen extends StatelessWidget {
                                       )!.gender,
                                       value: _localizeGender(context, user.gender),
                                     ),
-                                    ProfileDetailCard(
-                                      icon: Icons.event_outlined,
-                                      title: AppLocalizations.of(
-                                        context,
-                                      )!.lastVisit,
-                                      value: _localizeLastVisit(context, user.lastVisit),
-                                      subtitle: user.lastVisitType,
-                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 16),

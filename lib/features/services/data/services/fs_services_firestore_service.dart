@@ -83,9 +83,23 @@ class ServicesFirestoreService {
     }
   }
 
+  /// Real-time stream of services ordered by order
+  Stream<List<ServiceModel>> streamServices() {
+    return _firestore
+        .collection(FirestorePaths.servicesCollection)
+        .orderBy('order')
+        .snapshots()
+        .map(_parseSnapshot);
+  }
+
   List<ServiceModel> _parseSnapshot(QuerySnapshot snapshot) {
     return snapshot.docs.map((doc) {
       final data = doc.data() as Map<String, dynamic>;
+      final rawAvailable = data['available'];
+      final isAvailable = rawAvailable == null
+          ? true
+          : (rawAvailable == true || rawAvailable == 'true');
+
       return ServiceModel(
         id: data['id'] ?? doc.id,
         titleEn: data['title_en'] ?? '',
@@ -96,6 +110,7 @@ class ServicesFirestoreService {
         descriptionHe: data['description_he'] ?? '',
         image: data['image'] ?? '',
         price: data['price']?.toString() ?? '0',
+        available: isAvailable,
       );
     }).toList();
   }

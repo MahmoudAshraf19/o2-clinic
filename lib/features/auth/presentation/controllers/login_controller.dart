@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -18,6 +19,38 @@ class LoginController extends GetxController {
 
   final isLoading = false.obs;
   final obscurePassword = true.obs;
+  final isDoctorLoginAvailable = true.obs;
+  StreamSubscription? _doctorBtnSub;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _listenToDoctorButtonAvailability();
+  }
+
+  void _listenToDoctorButtonAvailability() {
+    _doctorBtnSub = FirebaseFirestore.instance
+        .collection('main_buttons_settings')
+        .doc('doctor_login_button')
+        .snapshots()
+        .listen((snap) {
+      if (snap.exists && snap.data() != null) {
+        final data = snap.data()!;
+        final val = data['available'];
+        if (val is bool) {
+          isDoctorLoginAvailable.value = val;
+        } else if (val is String) {
+          isDoctorLoginAvailable.value = val.toLowerCase() == 'true';
+        } else if (val is num) {
+          isDoctorLoginAvailable.value = val == 1;
+        } else {
+          isDoctorLoginAvailable.value = true;
+        }
+      } else {
+        isDoctorLoginAvailable.value = true;
+      }
+    }, onError: (_) {});
+  }
 
   Future<void> login() async {
     try {
@@ -102,6 +135,7 @@ class LoginController extends GetxController {
 
   @override
   void onClose() {
+    _doctorBtnSub?.cancel();
     email.dispose();
     password.dispose();
     super.onClose();

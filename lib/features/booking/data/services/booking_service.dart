@@ -20,7 +20,9 @@ class BookingService {
         forceRefresh: forceRefresh,
       );
 
-      final result = firestoreServices.map((e) {
+      final result = firestoreServices
+          .where((e) => e.available)
+          .map((e) {
         return BookingServiceModel(
           id: e.id,
           titleEn: e.titleEn,
@@ -29,9 +31,10 @@ class BookingService {
           descriptionEn: e.descriptionEn,
           descriptionAr: e.descriptionAr,
           descriptionHe: e.descriptionHe,
-          category: _mapCategory(e.id),
+          category: mapCategory(e.id),
           image: e.image,
           price: e.price,
+          available: e.available,
         );
       }).toList();
 
@@ -47,9 +50,10 @@ class BookingService {
   /// 🧹 لو عايز تعمل refresh
   static void clearCache() {
     _cache = null;
+    _service.clearCache();
   }
 
-  static String _mapCategory(String id) {
+  static String mapCategory(String id) {
     switch (id) {
       case 'svc_radiology':
         return 'Diagnostics';

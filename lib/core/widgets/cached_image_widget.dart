@@ -8,6 +8,7 @@ class CachedImageWidget extends StatelessWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
+  final Alignment alignment;
   final BorderRadius? borderRadius;
   final Widget? errorWidget;
   final Widget Function(
@@ -29,6 +30,7 @@ class CachedImageWidget extends StatelessWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.borderRadius,
     this.errorWidget,
     this.errorBuilder,
@@ -50,6 +52,7 @@ class CachedImageWidget extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        alignment: alignment,
         placeholder: (context, url) {
           if (loadingBuilder != null) {
             return loadingBuilder!(context, const SizedBox.shrink(), null);
