@@ -28,27 +28,46 @@ class RegisterScreen extends GetView<RegisterController> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.transparent,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
-        titleSpacing: 0,
-        leadingWidth: 60,
-        leading: IconButton(
-          onPressed: () => Get.back(),
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: isDarkMode ? AppColors.white : AppColors.brandBlue,
-            size: 22,
-          ),
-        ),
-        title: Text(
-          controller.isEditMode ? l10n.editAccount : l10n.createAccount,
-          style: GoogleFonts.cairo(
-            color: isDarkMode ? AppColors.white : AppColors.brandBlue,
-            fontWeight: FontWeight.w800,
-            fontSize: 20,
-          ),
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            Material(
+              color: AppColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                onTap: () => Get.back(),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderOf(context)),
+                  ),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: AppColors.textPrimaryOf(context),
+                    size: 17,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                controller.isEditMode ? l10n.editAccount : l10n.createAccount,
+                style: TextStyle(
+                  color: AppColors.textPrimaryOf(context),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           if (controller.isEditMode)

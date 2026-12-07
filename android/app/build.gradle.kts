@@ -22,7 +22,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.o2clinic.app"
+    namespace = "com.o2clinic.platform"
 
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -34,7 +34,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.o2clinic.app"
+        applicationId = "com.o2clinic.platform"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../controllers/dashboard_controller.dart';
 import '../../data/models/dashboard_quick_action_model.dart';
 
@@ -55,11 +56,14 @@ class _QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.primaryAccentOf(context);
+
     return Material(
-      color: Theme.of(context).cardColor,
-      borderRadius: BorderRadius.circular(28),
+      color: AppColors.surfaceOf(context),
+      borderRadius: AppRadius.xlAll,
       child: InkWell(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: AppRadius.xlAll,
         onTap: () {
           if (data.id == 'appointments') {
             Get.to(() => const MyAppointmentsScreen());
@@ -79,51 +83,47 @@ class _QuickActionCard extends StatelessWidget {
         },
         child: Container(
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.22)),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.brandBlue.withValues(alpha: 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            borderRadius: AppRadius.xlAll,
+            border: Border.all(color: AppColors.borderOf(context)),
+            boxShadow: AppShadows.soft(context),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: SvgPicture.asset(
-                      data.imagePath,
-                      fit: BoxFit.contain,
-                      colorFilter: const ColorFilter.mode(
-                        AppColors.brandBlue,
-                        BlendMode.srcIn,
-                      ),
+                Container(
+                  width: 48,
+                  height: 48,
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                    borderRadius: AppRadius.mdAll,
+                  ),
+                  child: SvgPicture.asset(
+                    data.imagePath,
+                    fit: BoxFit.contain,
+                    colorFilter: ColorFilter.mode(
+                      accent,
+                      BlendMode.srcIn,
                     ),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _getLocalizedTitle(context),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.white
-                        : AppColors.onBackground,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    height: 1.12,
+                const SizedBox(height: 8),
+                Flexible(
+                  child: Text(
+                    _getLocalizedTitle(context),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textPrimaryOf(context),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.18,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 4),
               ],
             ),
           ),

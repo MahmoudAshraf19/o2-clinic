@@ -1,25 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tokens.dart';
 import 'common_button.dart';
 
-/// A standard widget to display when a screen or list has no data.
-/// 
-/// **Purpose:**
-/// To provide a consistent "Empty State" UI (Icon, Title, Subtitle, and an optional 
-/// Retry Button) across all lists, searches, and screens when data is missing or empty.
-/// 
-/// **Usage Example:**
-/// ```dart
-/// if (items.isEmpty) {
-///   return CommonEmptyState(
-///     title: 'No appointments found',
-///     subtitle: 'You have no upcoming appointments at the moment.',
-///     icon: Icons.calendar_today_outlined,
-///     onRetry: () => fetchData(),
-///     retryText: 'Refresh',
-///   );
-/// }
-/// ```
+/// A standard, theme-aware widget to display when a screen or list has no data.
 class CommonEmptyState extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -38,46 +22,57 @@ class CommonEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.primaryAccentOf(context);
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 80,
-              color: AppColors.grey400,
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 40,
+                color: accent,
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimaryOf(context),
               ),
               textAlign: TextAlign.center,
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 8),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 subtitle!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  color: AppColors.textSecondary,
+                  height: 1.45,
+                  color: AppColors.textSecondaryOf(context),
                 ),
                 textAlign: TextAlign.center,
               ),
             ],
             if (onRetry != null) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
               CommonButton(
                 onPressed: onRetry!,
                 text: retryText ?? 'Retry',
                 type: CommonButtonType.primary,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppRadius.mdAll,
               ),
             ],
           ],

@@ -50,8 +50,17 @@ class _DoctorHomeTopCoverState extends State<DoctorHomeTopCover> {
                 // Handle localized name based on app locale, or just fallback to English for now
                 // To be precise, we can just use name_en or the title_en depending on how it's stored.
                 // But we will fetch name_en by default, and update with locale later if needed.
-                String name =
-                    data['name_en'] ?? data['name_ar'] ?? data['name_he'] ?? '';
+                final lang = mounted
+                    ? Localizations.localeOf(context).languageCode
+                    : 'en';
+                String name;
+                if (lang == 'ar') {
+                  name = data['name_ar'] ?? data['name_en'] ?? data['name_he'] ?? '';
+                } else if (lang == 'he') {
+                  name = data['name_he'] ?? data['name_en'] ?? data['name_ar'] ?? '';
+                } else {
+                  name = data['name_en'] ?? data['name_ar'] ?? data['name_he'] ?? '';
+                }
                 String image = data['image'] ?? '';
 
                 if (mounted) {
@@ -290,9 +299,9 @@ class _DoctorHomeTopCoverState extends State<DoctorHomeTopCover> {
                                 if (unreadCount == 0) {
                                   return const SizedBox.shrink();
                                 }
-                                return Positioned(
+                                return PositionedDirectional(
                                   top: 0,
-                                  right: 0,
+                                  end: 0,
                                   child: Container(
                                     padding: const EdgeInsets.all(4),
                                     decoration: const BoxDecoration(

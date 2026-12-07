@@ -100,12 +100,12 @@ class O2ClinicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData baseTheme = AppTheme.lightTheme;
     final localeController = Get.find<LocaleController>();
 
     return Obx(() {
-      final isArabic = localeController.currentLanguageCode == 'ar';
-      final activeFontFamily = isArabic ? 'IBMPlexSansArabic' : 'Manrope';
+      final lang = localeController.currentLanguageCode;
+      final isRtlLang = lang == 'ar' || lang == 'he';
+      final activeFontFamily = isRtlLang ? 'IBMPlexSansArabic' : 'Inter';
 
       return GetMaterialApp(
         locale: localeController.locale,
@@ -113,7 +113,7 @@ class O2ClinicApp extends StatelessWidget {
           final devicePreviewChild = DevicePreview.appBuilder(context, child);
           return DefaultTextStyle.merge(
             style: TextStyle(
-              fontFamilyFallback: isArabic ? const ['IBMPlexSansArabic'] : null,
+              fontFamilyFallback: isRtlLang ? const ['IBMPlexSansArabic'] : const ['Inter'],
             ),
             child: SafeArea(
               top: false,
@@ -131,38 +131,8 @@ class O2ClinicApp extends StatelessWidget {
         supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         title: 'O2 Clinic',
-        theme: ThemeData(
-          useMaterial3: baseTheme.useMaterial3,
-          fontFamily: activeFontFamily,
-          colorScheme: baseTheme.colorScheme,
-          textTheme: baseTheme.textTheme.apply(fontFamily: activeFontFamily),
-          scaffoldBackgroundColor: baseTheme.scaffoldBackgroundColor,
-          primaryColor: baseTheme.primaryColor,
-          appBarTheme: baseTheme.appBarTheme,
-          cardColor: baseTheme.cardColor,
-          cardTheme: baseTheme.cardTheme,
-          inputDecorationTheme: baseTheme.inputDecorationTheme,
-          elevatedButtonTheme: baseTheme.elevatedButtonTheme,
-          outlinedButtonTheme: baseTheme.outlinedButtonTheme,
-          bottomNavigationBarTheme: baseTheme.bottomNavigationBarTheme,
-        ),
-        darkTheme: ThemeData(
-          useMaterial3: AppTheme.darkTheme.useMaterial3,
-          fontFamily: activeFontFamily,
-          colorScheme: AppTheme.darkTheme.colorScheme,
-          textTheme: AppTheme.darkTheme.textTheme.apply(
-            fontFamily: activeFontFamily,
-          ),
-          scaffoldBackgroundColor: AppTheme.darkTheme.scaffoldBackgroundColor,
-          primaryColor: AppTheme.darkTheme.primaryColor,
-          appBarTheme: AppTheme.darkTheme.appBarTheme,
-          cardColor: AppTheme.darkTheme.cardColor,
-          cardTheme: AppTheme.darkTheme.cardTheme,
-          inputDecorationTheme: AppTheme.darkTheme.inputDecorationTheme,
-          elevatedButtonTheme: AppTheme.darkTheme.elevatedButtonTheme,
-          outlinedButtonTheme: AppTheme.darkTheme.outlinedButtonTheme,
-          bottomNavigationBarTheme: AppTheme.darkTheme.bottomNavigationBarTheme,
-        ),
+        theme: AppTheme.light(fontFamily: activeFontFamily),
+        darkTheme: AppTheme.dark(fontFamily: activeFontFamily),
         themeMode: initialThemeMode,
         initialRoute: '/',
         getPages: AppPages.pages,

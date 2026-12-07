@@ -89,10 +89,9 @@ class ServiceCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: AppColors.white,
-                              fontSize: 18,
-                              fontFamily: "GreatVibes",
-                              height: 1.1,
-                              letterSpacing: 0.5,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
                             ),
                           ),
                         ),

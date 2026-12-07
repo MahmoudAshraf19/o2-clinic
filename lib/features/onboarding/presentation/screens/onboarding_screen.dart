@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
+import '../../../../common/widgets/common_button.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../controllers/onboarding_controller.dart';
 
 class OnboardingData {
@@ -133,8 +133,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             onPressed: () => _skip(controller),
                             text: l10n.skip,
                             type: CommonButtonType.text,
-                            foregroundColor: AppColors.brandBlue.withAlpha(160),
-                            textStyle: GoogleFonts.cairo(
+                            foregroundColor: AppColors.textSecondaryOf(context),
+                            textStyle: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -184,37 +184,42 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               RichText(
                                 textAlign: TextAlign.start,
                                 text: TextSpan(
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w700,
+                                  style: TextStyle(
+                                    fontFamily: Theme.of(context)
+                                        .textTheme
+                                        .headlineLarge
+                                        ?.fontFamily,
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w800,
                                     height: 1.2,
+                                    letterSpacing: -0.3,
                                   ),
                                   children: [
                                     TextSpan(
                                       text: data.titlePart1,
-                                      style: const TextStyle(
-                                        color: AppColors.brandBlue,
+                                      style: TextStyle(
+                                        color: AppColors.textPrimaryOf(context),
                                       ),
                                     ),
                                     if (data.titlePart2 != null)
                                       TextSpan(
                                         text: data.titlePart2,
-                                        style: const TextStyle(
-                                          color: AppColors.vibrantCyan,
+                                        style: TextStyle(
+                                          color: AppColors.primaryAccentOf(context),
                                         ),
                                       ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 14),
                               Text(
                                 data.description,
                                 textAlign: TextAlign.start,
-                                style: GoogleFonts.cairo(
-                                  fontSize: 18,
+                                style: TextStyle(
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w500,
-                                  color: AppColors.brandBlue.withAlpha(160),
-                                  height: 1.4,
+                                  color: AppColors.textSecondaryOf(context),
+                                  height: 1.5,
                                 ),
                               ),
                               const SizedBox(height: 32),
@@ -239,20 +244,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         children: List.generate(pages.length, (index) {
                           final isActive = index == _currentIndex;
                           return AnimatedContainer(
-                            duration: const Duration(milliseconds: 250),
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            width: 8,
+                            duration: AppDurations.normal,
+                            curve: AppDurations.defaultCurve,
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            width: isActive ? 24 : 8,
                             height: 8,
                             decoration: BoxDecoration(
                               color: isActive
-                                  ? AppColors.vibrantCyan
-                                  : AppColors.vibrantCyan.withAlpha(80),
-                              shape: BoxShape.circle,
+                                  ? AppColors.primaryAccentOf(context)
+                                  : AppColors.borderOf(context),
+                              borderRadius: AppRadius.pillAll,
                             ),
                           );
                         }),
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 28),
                     ],
 
                     // Next / Get Started Button
@@ -276,14 +282,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         type: CommonButtonType.primary,
                         backgroundColor: AppColors.brandBlue,
                         foregroundColor: AppColors.white,
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: AppRadius.mdAll,
                         elevation: 0,
                         icon: Directionality.of(context) == TextDirection.rtl
                             ? Icons.arrow_back_rounded
                             : Icons.arrow_forward_rounded,
                         iconColor: AppColors.white,
                         iconPosition: IconPosition.end,
-                        textStyle: GoogleFonts.cairo(
+                        textStyle: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),

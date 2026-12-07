@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../common/widgets/common_button.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/widgets/o2_page_header.dart';
 import '../../../../common/models/fs_doctor_model.dart';
 import '../../../services/data/models/fs_specialized_service_model.dart';
 import '../../data/services/doctors_cache_service.dart';
@@ -208,27 +208,7 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
       child: Row(
         children: [
           if (widget.showBackButton) ...[
-            GestureDetector(
-              onTap: widget.onBack ?? () => Navigator.of(context).pop(),
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.primary
-                        : AppColors.border,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 18,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
+            O2BackButton(onTap: widget.onBack ?? () => Navigator.of(context).pop()),
             const SizedBox(width: 14),
           ],
           Expanded(
@@ -239,24 +219,19 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
                   AppLocalizations.of(context)!.allDoctors,
                   style: TextStyle(
                     fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.colorFF60A5FA
-                        : AppColors.primary,
-                    fontFamily: AppFonts.dancingScript,
-                    height: 1,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: AppColors.textPrimaryOf(context),
+                    height: 1.15,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   AppLocalizations.of(context)!.chooseYourSpecialist,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.white70
-                        : AppColors.textSecondary.withValues(alpha: 0.75),
+                    fontSize: 12.5,
+                    color: AppColors.textSecondaryOf(context),
                     fontWeight: FontWeight.w500,
-                    fontFamily: AppFonts.inter,
                   ),
                 ),
               ],
@@ -317,7 +292,6 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
                                   )!.failedToLoadDoctors
                                 : _errorMessage!,
                             style: const TextStyle(
-                              fontFamily: AppFonts.inter,
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
@@ -340,10 +314,9 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
                               Text(
                                 AppLocalizations.of(context)!.noDoctorsFound,
                                 style: TextStyle(
-                                  fontFamily: AppFonts.inter,
                                   fontSize: 18,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.primary,
+                                  color: AppColors.primaryAccentOf(context),
                                 ),
                               ),
                             ],

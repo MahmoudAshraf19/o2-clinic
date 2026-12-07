@@ -23,8 +23,40 @@ class AppColors {
   static const Color lightGrey = Color(0xFFF3F4F6);
 
   // Background colors
-  static const Color scaffoldLight = Color(0xFFF4F9F8);
-  static const Color scaffoldDark = Color(0xFF0F1A19);
+  static const Color scaffoldLight = Color(0xFFF5F8FC);
+  static const Color scaffoldDark = Color(0xFF0B1220);
+
+  // Dark surface hierarchy (intentional deep navy-slate medical dark mode)
+  static const Color darkSurface = Color(0xFF131D2E);
+  static const Color darkSurfaceElevated = Color(0xFF1B273C);
+  static const Color darkBorder = Color(0xFF24324A);
+  static const Color darkTextPrimary = Color(0xFFF1F5F9);
+  static const Color darkTextSecondary = Color(0xFF94A3B8);
+
+  static const Color surfaceSubtleLight = Color(0xFFEEF3F9);
+  static const Color borderLight = Color(0xFFE2E8F0);
+
+  // Theme-aware semantic helpers
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color surfaceOf(BuildContext context) =>
+      isDark(context) ? darkSurface : pureWhite;
+
+  static Color elevatedSurfaceOf(BuildContext context) =>
+      isDark(context) ? darkSurfaceElevated : surfaceSubtleLight;
+
+  static Color borderOf(BuildContext context) =>
+      isDark(context) ? darkBorder : borderLight;
+
+  static Color textPrimaryOf(BuildContext context) =>
+      isDark(context) ? darkTextPrimary : textPrimary;
+
+  static Color textSecondaryOf(BuildContext context) =>
+      isDark(context) ? darkTextSecondary : textSecondary;
+
+  static Color primaryAccentOf(BuildContext context) =>
+      isDark(context) ? vibrantCyan : brandBlue;
 
   static const Color backgroundLight = scaffoldLight;
   static const Color backgroundDark = scaffoldDark;

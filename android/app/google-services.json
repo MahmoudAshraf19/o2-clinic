@@ -32,10 +32,10 @@
               "client_type": 3
             },
             {
-              "client_id": "640506659754-ui3uhepeiq52hfva7gn3g8sj4c9ukncg.apps.googleusercontent.com",
+              "client_id": "640506659754-4b456sim34j0olkpidppa3ikpv98vbro.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.example.o2Clinic"
+                "bundle_id": "com.o2clinic.platform"
               }
             }
           ]
@@ -68,10 +68,46 @@
               "client_type": 3
             },
             {
-              "client_id": "640506659754-ui3uhepeiq52hfva7gn3g8sj4c9ukncg.apps.googleusercontent.com",
+              "client_id": "640506659754-4b456sim34j0olkpidppa3ikpv98vbro.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.example.o2Clinic"
+                "bundle_id": "com.o2clinic.platform"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:640506659754:android:8be0b64f36e54057c3a1d3",
+        "android_client_info": {
+          "package_name": "com.o2clinic.platform"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "640506659754-anlmt8d3vcohsq8fdkd60cu9eujn7rcd.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA2gYwQSCAQ2yARLnTcA0AnYb_dauzYgh0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "640506659754-anlmt8d3vcohsq8fdkd60cu9eujn7rcd.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "640506659754-4b456sim34j0olkpidppa3ikpv98vbro.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.o2clinic.platform"
               }
             }
           ]

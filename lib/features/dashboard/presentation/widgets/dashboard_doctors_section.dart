@@ -84,10 +84,11 @@ class _TabsSelector extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.colorFF2A3A39 : AppColors.colorFFF3F8F7,
+        color: isDark ? AppColors.darkSurface : AppColors.surfaceSubtleLight,
         borderRadius: BorderRadius.circular(120),
+        border: Border.all(color: AppColors.borderOf(context)),
       ),
       child: Row(
         children: [

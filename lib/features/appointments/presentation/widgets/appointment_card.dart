@@ -34,21 +34,19 @@ class AppointmentCard extends StatelessWidget {
       label: '$title, ${BookingHelper.whenText(context, booking)}',
       child: Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(24),
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(22),
           boxShadow: [
             BoxShadow(
-              color: Theme.of(context).brightness == Brightness.dark 
-                  ? AppColors.white.withValues(alpha: 0.03) 
-                  : AppColors.black.withValues(alpha: 0.03),
-              blurRadius: 15,
-              offset: const Offset(0, 5),
+              color: AppColors.isDark(context)
+                  ? Colors.black.withValues(alpha: 0.25)
+                  : AppColors.brandBlue.withValues(alpha: 0.05),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
           ],
           border: Border.all(
-            color: Theme.of(context).brightness == Brightness.dark 
-                ? AppColors.primary 
-                : AppColors.grey100,
+            color: AppColors.borderOf(context),
           ),
         ),
         child: Material(

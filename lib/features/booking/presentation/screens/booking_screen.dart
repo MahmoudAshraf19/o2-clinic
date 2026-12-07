@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/widgets/o2_page_header.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../chat_support/presentation/widgets/support_chat_widgets.dart';
 import '../controllers/booking_controller.dart';
@@ -22,46 +22,10 @@ class BookingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        toolbarHeight: 45,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: AppColors.transparent,
-        scrolledUnderElevation: 0,
-        elevation: 0,
-        centerTitle: false,
-        titleSpacing: 16,
-        automaticallyImplyLeading: false,
-        leadingWidth: showBackButton ? 64 : 56,
-        leading: showBackButton
-            ? Padding(
-                padding: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
-                child: GestureDetector(
-                  onTap: onBack ?? () => Navigator.of(context).pop(),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              )
-            : null,
-        title: Text(
-          AppLocalizations.of(context)!.services,
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
-            fontFamily: AppFonts.dancingScript,
-            height: 1,
-          ),
-        ),
+      appBar: O2PageAppBar(
+        title: AppLocalizations.of(context)!.services,
+        showBackButton: showBackButton,
+        onBack: onBack,
       ),
       body: SafeArea(
         child: Padding(

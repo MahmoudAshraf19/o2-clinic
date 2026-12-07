@@ -59,7 +59,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyA2gYwQSCAQ2yARLnTcA0AnYb_dauzYgh0',
-    appId: '1:640506659754:android:2d85b78f0ef57e94c3a1d3',
+    appId: '1:640506659754:android:8be0b64f36e54057c3a1d3',
     messagingSenderId: '640506659754',
     projectId: 'o2-clinic-a5631',
     databaseURL: 'https://o2-clinic-a5631-default-rtdb.firebaseio.com',
@@ -67,12 +67,12 @@ class DefaultFirebaseOptions {
   );
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBChXwEWz2zQ_4IO_lVOAhoGwUVecWCehI',
-    appId: '1:640506659754:ios:05ff9d4d10c17aa3c3a1d3',
+    appId: '1:640506659754:ios:243002f7f445292ec3a1d3',
     messagingSenderId: '640506659754',
     projectId: 'o2-clinic-a5631',
     databaseURL: 'https://o2-clinic-a5631-default-rtdb.firebaseio.com',
     storageBucket: 'o2-clinic-a5631.firebasestorage.app',
-    iosClientId: '640506659754-ui3uhepeiq52hfva7gn3g8sj4c9ukncg.apps.googleusercontent.com',
-    iosBundleId: 'com.example.o2Clinic',
+    iosClientId: '640506659754-4b456sim34j0olkpidppa3ikpv98vbro.apps.googleusercontent.com',
+    iosBundleId: 'com.o2clinic.platform',
   );
 }

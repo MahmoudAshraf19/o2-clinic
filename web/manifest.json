@@ -1,6 +1,7 @@
 {
-    "name": "o2_clinic",
-    "short_name": "o2_clinic",
+    "id": "com.o2clinic.platform",
+    "name": "O2 Clinic",
+    "short_name": "O2 Clinic",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

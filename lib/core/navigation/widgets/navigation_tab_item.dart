@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class NavigationTabItem extends StatelessWidget {
   const NavigationTabItem({
@@ -21,64 +20,61 @@ class NavigationTabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = AppColors.isDark(context);
+    final Color activeColor = AppColors.primaryAccentOf(context);
     final Color color = isActive
-        ? AppColors.primary
-        : (Theme.of(context).brightness == Brightness.dark
-              ? AppColors.white54
-              : AppColors.grey);
+        ? activeColor
+        : (isDark ? AppColors.darkTextSecondary : AppColors.grey500);
+    final bool isRtl = Directionality.of(context) == TextDirection.rtl;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedScale(
-                scale: isActive ? 1.15 : 1.0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                child: imagePath != null
-                    ? Image.asset(
-                        imagePath!,
-                        width: 24,
-                        height: 24,
-                        color: color,
-                      )
-                    : Icon(
-                        icon,
-                        color: color,
-                        size: 24,
-                        weight: isActive ? 700 : 400,
-                      ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.mdAll,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedScale(
+              scale: isActive ? 1.12 : 1.0,
+              duration: AppDurations.fast,
+              curve: AppDurations.defaultCurve,
+              child: imagePath != null
+                  ? Image.asset(
+                      imagePath!,
+                      width: 23,
+                      height: 23,
+                      color: color,
+                    )
+                  : Icon(
+                      icon,
+                      color: color,
+                      size: 23,
+                    ),
+            ),
+            const SizedBox(height: 3),
+            AnimatedDefaultTextStyle(
+              duration: AppDurations.fast,
+              curve: AppDurations.defaultCurve,
+              style: TextStyle(
+                fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                fontSize: isActive ? 10.5 : 10,
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                letterSpacing: isRtl ? 0 : 0.3,
+                color: color,
+                height: 1.1,
               ),
-              const SizedBox(height: 2),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                style: GoogleFonts.poppins(
-                  fontSize: isActive ? 11 : 10,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                  letterSpacing: 1.2,
-                  color: color,
-                  height: 1.0,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.visible,
-                    softWrap: false,
-                  ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

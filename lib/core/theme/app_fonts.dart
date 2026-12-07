@@ -2,7 +2,7 @@ class AppFonts {
   AppFonts._();
 
   // Default app font family.
-  static const String manrope = 'Manrope';
+  static const String manrope = 'Inter';
 
   // Variable fonts
   static const String inter = 'Inter';
@@ -10,8 +10,8 @@ class AppFonts {
   static const String nunitoSans = 'NunitoSans';
   static const String poppins = 'Poppins';
 
-  // Decorative/Signature fonts
+  // Modernized display/title font (replaces cursive script across functional headers)
   static const String broetownSignature = 'BroetownSignature';
-  static const String greatVibes = 'GreatVibes';
-  static const String dancingScript = 'DancingScript';
+  static const String greatVibes = 'Inter';
+  static const String dancingScript = 'Inter';
 }

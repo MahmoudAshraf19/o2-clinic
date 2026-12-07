@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-
 import 'package:get/get.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
-import '../../../../common/widgets/common_text_field.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../../../search/presentation/screens/global_search_screen.dart';
 
 class DashboardSearchBar extends StatelessWidget {
@@ -12,27 +11,62 @@ class DashboardSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CommonTextField(
-      readOnly: true,
-      onTap: () {
-        Get.to(() => const GlobalSearchScreen(), transition: Transition.fadeIn);
-      },
-      type: CommonTextFieldType.search,
-      hint: AppLocalizations.of(context)!.searchDoctorServiceClinic,
-      prefixIcon: Icons.search_rounded,
-      size: CommonTextFieldSize.medium,
-      borderRadius: BorderRadius.circular(24),
-      fillColor: Theme.of(context).cardColor,
-      borderColor: AppColors.border.withValues(alpha: 0.20),
-      focusBorderColor: AppColors.primary,
-      style: TextStyle(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.white
-            : AppColors.onBackground,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.primaryAccentOf(context);
+
+    return Material(
+      color: AppColors.surfaceOf(context),
+      borderRadius: AppRadius.xlAll,
+      child: InkWell(
+        onTap: () {
+          Get.to(() => const GlobalSearchScreen(), transition: Transition.fadeIn);
+        },
+        borderRadius: AppRadius.xlAll,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.xlAll,
+            border: Border.all(color: AppColors.borderOf(context)),
+            boxShadow: AppShadows.soft(context),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context)!.searchDoctorServiceClinic,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textSecondaryOf(context),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.tune_rounded,
+                size: 18,
+                color: AppColors.textSecondaryOf(context).withValues(alpha: 0.7),
+              ),
+            ],
+          ),
+        ),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     );
   }
 }

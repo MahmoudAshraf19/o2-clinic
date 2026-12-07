@@ -1,12 +1,13 @@
-import '../../../../../../common/widgets/common_text_field.dart';
 import 'package:flutter/material.dart';
-import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/theme/app_tokens.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
+import '../../../../../../common/widgets/common_text_field.dart';
+import '../../../../common/widgets/common_button.dart';
 import '../controllers/doctor_login_controller.dart';
-import 'package:o2_clinic/core/theme/app_colors.dart';
 
 class DoctorLoginScreen extends GetView<DoctorLoginController> {
   const DoctorLoginScreen({super.key});
@@ -14,19 +15,18 @@ class DoctorLoginScreen extends GetView<DoctorLoginController> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDarkMode ? AppColors.white : AppColors.brandBlue;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.transparent,
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: primaryColor,
-          ),
-          onPressed: () => Get.back(),
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            O2BackButton(onTap: () => Get.back()),
+          ],
         ),
       ),
       body: SafeArea(
@@ -42,7 +42,7 @@ class DoctorLoginScreen extends GetView<DoctorLoginController> {
                   Center(
                     child: Image.asset(
                       'assets/images/logos/O₂_Clinic_Logo_without_background.png',
-                      width: 130,
+                      width: 120,
                     ),
                   ),
                   const SizedBox(height: 28),
@@ -50,36 +50,35 @@ class DoctorLoginScreen extends GetView<DoctorLoginController> {
                   Text(
                     AppLocalizations.of(context)!.doctorLogin,
                     textAlign: TextAlign.start,
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
-                      color: primaryColor,
+                      letterSpacing: -0.4,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
 
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
 
                   Text(
                     AppLocalizations.of(context)!.welcomeBackDoctor,
                     textAlign: TextAlign.start,
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: isDarkMode
-                          ? AppColors.white70
-                          : AppColors.brandBlue.withValues(alpha: 0.7),
+                      color: AppColors.textSecondaryOf(context),
                     ),
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
                   // Email Label
                   Text(
                     AppLocalizations.of(context)!.email,
-                    style: GoogleFonts.cairo(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: primaryColor,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -91,15 +90,15 @@ class DoctorLoginScreen extends GetView<DoctorLoginController> {
                     isDarkMode: isDarkMode,
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
 
                   // Password Label
                   Text(
                     AppLocalizations.of(context)!.password,
-                    style: GoogleFonts.cairo(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: primaryColor,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -144,14 +143,14 @@ class DoctorLoginScreen extends GetView<DoctorLoginController> {
                         backgroundColor: AppColors.brandBlue,
                         foregroundColor: AppColors.white,
                         elevation: 0,
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: AppRadius.mdAll,
                         isLoading: controller.isLoading.value,
                         icon: Directionality.of(context) == TextDirection.rtl
                             ? Icons.arrow_back_rounded
                             : Icons.arrow_forward_rounded,
                         iconColor: AppColors.white,
                         iconPosition: IconPosition.end,
-                        textStyle: GoogleFonts.cairo(
+                        textStyle: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),

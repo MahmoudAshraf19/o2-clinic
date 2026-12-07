@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/widgets/o2_page_header.dart';
 import '../../../chat_support/presentation/screens/support_chat_screen.dart';
 import 'html_content_screen.dart';
 import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
@@ -28,34 +29,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: AppColors.transparent,
-        toolbarHeight: 60,
-        automaticallyImplyLeading: false,
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            _TopIconButton(
-              icon: Icons.arrow_back_rounded,
-              onTap: () => Get.back(),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              AppLocalizations.of(context)?.settings ?? 'Settings',
-              style: TextStyle(
-                fontFamily: AppFonts.dancingScript,
-                fontSize: 24,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primary,
-              ),
-            ),
-            const Spacer(),
-            _AvatarBubble(),
-          ],
-        ),
+      appBar: O2PageAppBar(
+        title: AppLocalizations.of(context)?.settings ?? 'Settings',
+        actions: [_AvatarBubble()],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -581,8 +557,9 @@ class _QuickOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.primaryAccentOf(context);
     return Material(
-      color: Theme.of(context).cardColor,
+      color: AppColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -592,9 +569,7 @@ class _QuickOptionCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppColors.white12
-                  : AppColors.borderSoft,
+              color: AppColors.borderOf(context),
             ),
           ),
           child: Row(
@@ -603,10 +578,10 @@ class _QuickOptionCard extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, size: 20, color: AppColors.primary),
+                child: Icon(icon, size: 20, color: accent),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -670,17 +645,17 @@ class _ThemeSelectionBottomSheet extends StatelessWidget {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: AppColors.primary,
+              color: AppColors.textPrimaryOf(context),
             ),
           ),
           const SizedBox(height: 20),
           ListTile(
-            leading: Icon(Icons.light_mode, color: !isDark ? AppColors.vibrantCyan : AppColors.muted),
+            leading: Icon(Icons.light_mode_rounded, color: !isDark ? AppColors.primaryAccentOf(context) : AppColors.muted),
             title: Text(
               AppLocalizations.of(context)?.lightTheme ?? 'Light',
-              style: TextStyle(fontWeight: !isDark ? FontWeight.w600 : FontWeight.w500),
+              style: TextStyle(fontWeight: !isDark ? FontWeight.w700 : FontWeight.w500),
             ),
-            trailing: !isDark ? const Icon(Icons.check, color: AppColors.brandBlue) : null,
+            trailing: !isDark ? Icon(Icons.check_circle_rounded, color: AppColors.primaryAccentOf(context)) : null,
             onTap: () async {
               Get.changeThemeMode(ThemeMode.light);
               final prefs = await SharedPreferences.getInstance();
@@ -688,14 +663,14 @@ class _ThemeSelectionBottomSheet extends StatelessWidget {
               if (context.mounted) Navigator.pop(context);
             },
           ),
-          const Divider(height: 1, color: AppColors.borderSoft),
+          Divider(height: 1, color: AppColors.borderOf(context)),
           ListTile(
-            leading: Icon(Icons.dark_mode, color: isDark ? AppColors.vibrantCyan : AppColors.muted),
+            leading: Icon(Icons.dark_mode_rounded, color: isDark ? AppColors.primaryAccentOf(context) : AppColors.muted),
             title: Text(
               AppLocalizations.of(context)?.darkTheme ?? 'Dark',
-              style: TextStyle(fontWeight: isDark ? FontWeight.w600 : FontWeight.w500),
+              style: TextStyle(fontWeight: isDark ? FontWeight.w700 : FontWeight.w500),
             ),
-            trailing: isDark ? const Icon(Icons.check, color: AppColors.brandBlue) : null,
+            trailing: isDark ? Icon(Icons.check_circle_rounded, color: AppColors.primaryAccentOf(context)) : null,
             onTap: () async {
               Get.changeThemeMode(ThemeMode.dark);
               final prefs = await SharedPreferences.getInstance();

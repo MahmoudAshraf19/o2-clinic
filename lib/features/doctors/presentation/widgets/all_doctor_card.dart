@@ -54,32 +54,28 @@ class DoctorCard extends StatelessWidget {
         );
       },
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(28),
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.1),
+            color: AppColors.borderOf(context),
           ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(18),
               child: Container(
-                width: 96,
-                height: 96,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.transparent
-                    : AppColors.surfaceContainer,
+                width: 92,
+                height: 92,
+                color: AppColors.elevatedSurfaceOf(context),
                 child: CachedImageWidget(
                   imageUrl: doctor.image,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) =>
-                      const Icon(Icons.person, size: 44, color: AppColors.grey),
+                      const Icon(Icons.person_rounded, size: 42, color: AppColors.grey),
                 ),
               ),
             ),
@@ -101,14 +97,9 @@ class DoctorCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: AppFonts.poppins,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color:
-                                    (Theme.of(context).brightness ==
-                                        Brightness.dark
-                                    ? AppColors.white
-                                    : AppColors.textPrimary),
+                                color: AppColors.textPrimaryOf(context),
                               ),
                             ),
                             const SizedBox(height: 4),

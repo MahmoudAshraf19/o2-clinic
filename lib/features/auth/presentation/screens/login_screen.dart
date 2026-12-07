@@ -1,15 +1,15 @@
-import '../../../../../../common/widgets/common_text_field.dart';
 import 'package:flutter/foundation.dart';
-import 'package:o2_clinic/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
-import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../../common/widgets/common_text_field.dart';
+import '../../../../common/widgets/common_button.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../controllers/login_controller.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginScreen extends GetView<LoginController> {
   const LoginScreen({super.key});
@@ -47,35 +47,34 @@ class LoginScreen extends GetView<LoginController> {
                   Text(
                     l10n.welcomeBack,
                     textAlign: TextAlign.start,
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
-                      color: isDarkMode ? AppColors.white : AppColors.brandBlue,
+                      letterSpacing: -0.4,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
 
                   // Sign in to continue
                   Text(
                     l10n.loginToContinueYourMedical,
                     textAlign: TextAlign.start,
-                    style: GoogleFonts.cairo(
-                      fontSize: 16,
+                    style: TextStyle(
+                      fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: isDarkMode
-                          ? AppColors.white70
-                          : AppColors.brandBlue.withValues(alpha: 0.6),
+                      color: AppColors.textSecondaryOf(context),
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
                   // Email Field Label
                   Text(
                     l10n.emailOrPhone,
-                    style: GoogleFonts.cairo(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: isDarkMode ? AppColors.white : AppColors.brandBlue,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -85,15 +84,15 @@ class LoginScreen extends GetView<LoginController> {
                     iconPath: 'assets/icons/mail.png',
                     isDarkMode: isDarkMode,
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
 
                   // Password Field Label
                   Text(
                     l10n.password,
-                    style: GoogleFonts.cairo(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: isDarkMode ? AppColors.white : AppColors.brandBlue,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -113,9 +112,7 @@ class LoginScreen extends GetView<LoginController> {
                               : 'assets/icons/eye.png',
                           width: 22,
                           height: 22,
-                          color: isDarkMode
-                              ? AppColors.white54
-                              : AppColors.brandBlue.withValues(alpha: 0.5),
+                          color: AppColors.textSecondaryOf(context),
                         ),
                       ),
                     ),
@@ -123,10 +120,10 @@ class LoginScreen extends GetView<LoginController> {
                   const SizedBox(height: 24),
 
                   // Log In Button
-                  Obx(
-                    () => SizedBox(
-                      height: 56,
-                      child: CommonButton(
+                  SizedBox(
+                    height: 54,
+                    child: Obx(
+                      () => CommonButton(
                         onPressed: controller.isLoading.value
                             ? null
                             : controller.login,
@@ -135,14 +132,14 @@ class LoginScreen extends GetView<LoginController> {
                         backgroundColor: AppColors.brandBlue,
                         foregroundColor: AppColors.white,
                         elevation: 0,
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: AppRadius.mdAll,
                         isLoading: controller.isLoading.value,
                         icon: Directionality.of(context) == TextDirection.rtl
                             ? Icons.arrow_back_rounded
                             : Icons.arrow_forward_rounded,
                         iconColor: AppColors.white,
                         iconPosition: IconPosition.end,
-                        textStyle: GoogleFonts.cairo(
+                        textStyle: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
@@ -213,10 +210,8 @@ class LoginScreen extends GetView<LoginController> {
                     children: [
                       Text(
                         '${l10n.dontHaveAnAccount} ',
-                        style: GoogleFonts.cairo(
-                          color: isDarkMode
-                              ? AppColors.white70
-                              : AppColors.brandBlue.withValues(alpha: 0.6),
+                        style: TextStyle(
+                          color: AppColors.textSecondaryOf(context),
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -227,8 +222,8 @@ class LoginScreen extends GetView<LoginController> {
                         },
                         child: Text(
                           l10n.signUp,
-                          style: GoogleFonts.cairo(
-                            color: AppColors.vibrantCyan,
+                          style: TextStyle(
+                            color: AppColors.primaryAccentOf(context),
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
                           ),
@@ -322,7 +317,7 @@ class LoginScreen extends GetView<LoginController> {
         borderRadius: BorderRadius.circular(28),
         backgroundColor: isDarkMode ? AppColors.transparent : AppColors.white,
         customIconWidget: Image.asset(iconPath, width: 24, height: 24, color: imageColor),
-        textStyle: GoogleFonts.cairo(
+        textStyle: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w700,
           color: isDarkMode ? AppColors.white : AppColors.brandBlue,
@@ -337,21 +332,21 @@ class LoginScreen extends GetView<LoginController> {
     required VoidCallback onPressed,
   }) {
     return SizedBox(
-      height: 56,
+      height: 52,
       child: CommonButton(
         onPressed: onPressed,
         text: text,
         type: CommonButtonType.outline,
         borderColor: isDarkMode
-            ? AppColors.white38
-            : AppColors.brandBlue.withValues(alpha: 0.5),
-        borderWidth: 1.0,
-        borderRadius: BorderRadius.circular(28),
-        backgroundColor: AppColors.transparent,
-        textStyle: GoogleFonts.cairo(
+            ? AppColors.darkBorder
+            : AppColors.brandBlue.withValues(alpha: 0.35),
+        borderWidth: 1.2,
+        borderRadius: AppRadius.mdAll,
+        backgroundColor: isDarkMode ? AppColors.darkSurface : AppColors.pureWhite,
+        textStyle: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w600,
-          color: isDarkMode ? AppColors.white70 : AppColors.brandBlue,
+          color: isDarkMode ? AppColors.darkTextPrimary : AppColors.brandBlue,
         ),
       ),
     );

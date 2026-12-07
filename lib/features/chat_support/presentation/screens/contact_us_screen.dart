@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/widgets/o2_page_header.dart';
 import '../../presentation/controllers/chat_contact_us_controller.dart';
 import '../../data/services/chat_support_service.dart';
 import '../../presentation/widgets/support_chat_widgets.dart';
@@ -24,44 +24,10 @@ class ContactUsScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: AppColors.transparent,
-        centerTitle: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppLocalizations.of(context)!.contactUs,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.colorFF60A5FA
-                    : AppColors.primary,
-                fontFamily: AppFonts.dancingScript,
-                height: 1,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              AppLocalizations.of(context)!.needHelpWithInquiriesComplaints ?? 'We are here to help',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.grey400
-                    : AppColors.grey600,
-              ),
-            ),
-          ],
-        ),
-        iconTheme: IconThemeData(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? AppColors.pureWhite
-              : AppColors.primary,
-        ),
+      appBar: O2PageAppBar(
+        title: AppLocalizations.of(context)!.contactUs,
+        subtitle: AppLocalizations.of(context)!.needHelpWithInquiriesComplaints,
+        showBackButton: false,
       ),
       body: SafeArea(
         child: Padding(

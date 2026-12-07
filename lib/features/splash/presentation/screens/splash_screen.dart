@@ -81,8 +81,9 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: AppColors.scaffoldLight,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -92,7 +93,10 @@ class _SplashScreenState extends State<SplashScreen>
             right: 0,
             child: FadeTransition(
               opacity: _bgOpacity,
-              child: Image.asset(_bgAsset, fit: BoxFit.cover),
+              child: Opacity(
+                opacity: isDark ? 0.25 : 1.0,
+                child: Image.asset(_bgAsset, fit: BoxFit.cover),
+              ),
             ),
           ),
           SafeArea(
