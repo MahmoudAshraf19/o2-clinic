@@ -37,6 +37,19 @@ class BookingModel {
 
   final String? reviewId;
 
+  final String? meetingProvider;
+  final String? meetingLink;
+  final String? meetingStatus;
+  final DateTime? meetingUpdatedAt;
+  final String? meetingUpdatedBy;
+
+  bool get hasValidMeetingLink {
+    final link = meetingLink?.trim() ?? '';
+    if (link.isEmpty) return false;
+    final uri = Uri.tryParse(link);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+  }
+
   BookingModel({
     required this.id,
     required this.user,
@@ -55,6 +68,11 @@ class BookingModel {
     this.doctorReport,
     this.patientReport,
     this.reviewId,
+    this.meetingProvider,
+    this.meetingLink,
+    this.meetingStatus,
+    this.meetingUpdatedAt,
+    this.meetingUpdatedBy,
   });
 
   factory BookingModel.fromMap({
@@ -135,6 +153,13 @@ class BookingModel {
           : null,
 
       reviewId: map['reviewId'] as String?,
+      meetingProvider: map['meetingProvider'] as String?,
+      meetingLink: map['meetingLink'] as String?,
+      meetingStatus: map['meetingStatus'] as String?,
+      meetingUpdatedAt: map['meetingUpdatedAt'] is Timestamp
+          ? (map['meetingUpdatedAt'] as Timestamp).toDate()
+          : null,
+      meetingUpdatedBy: map['meetingUpdatedBy'] as String?,
     );
   }
 }
@@ -303,16 +328,44 @@ class BookingImagingModel {
 
 class BookingCosmeticModel {
   final String categoryId;
-
+  final String cosmeticId;
   final String serviceName;
+  final String nameEn;
+  final String nameAr;
+  final String nameHe;
 
-  BookingCosmeticModel({required this.categoryId, required this.serviceName});
+  BookingCosmeticModel({
+    required this.categoryId,
+    required this.serviceName,
+    this.cosmeticId = '',
+    this.nameEn = '',
+    this.nameAr = '',
+    this.nameHe = '',
+  });
+
+  String localizedName(String langCode) {
+    if (langCode == 'ar' && nameAr.isNotEmpty) return nameAr;
+    if (langCode == 'he' && nameHe.isNotEmpty) return nameHe;
+    if (nameEn.isNotEmpty) return nameEn;
+    if (serviceName.isNotEmpty) return serviceName;
+    if (nameAr.isNotEmpty) return nameAr;
+    return '';
+  }
 
   factory BookingCosmeticModel.fromMap({required Map<String, dynamic> map}) {
+    final id = (map['cosmeticId'] ?? map['categoryId'] ?? '').toString();
+    final en = (map['name_en'] ?? map['serviceName'] ?? '').toString();
+    final ar = (map['name_ar'] ?? '').toString();
+    final he = (map['name_he'] ?? '').toString();
+    final resolvedServiceName =
+        (map['serviceName'] ?? (en.isNotEmpty ? en : ar)).toString();
     return BookingCosmeticModel(
-      categoryId: map['categoryId'] ?? '',
-
-      serviceName: map['serviceName'] ?? '',
+      categoryId: id,
+      cosmeticId: id,
+      serviceName: resolvedServiceName,
+      nameEn: en,
+      nameAr: ar,
+      nameHe: he,
     );
   }
 }

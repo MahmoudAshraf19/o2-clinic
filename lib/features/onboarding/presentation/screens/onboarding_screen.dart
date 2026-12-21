@@ -3,6 +3,10 @@ import 'package:get/get.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
 import '../../../../common/widgets/common_button.dart';
+import 'package:o2_clinic/core/localization/locale_controller.dart';
+import 'package:o2_clinic/core/models/language_model.dart';
+import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
+import 'package:o2_clinic/features/profile/presentation/controllers/change_language_controller.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../controllers/onboarding_controller.dart';
@@ -30,7 +34,102 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
+  late final ChangeLanguageController? _languageController;
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _languageController = Get.isRegistered<LocaleController>()
+        ? ChangeLanguageController(
+            localeController: Get.find<LocaleController>(),
+          )
+        : null;
+    _languageController?.addListener(_ensureActiveLanguageSelected);
+  }
+
+  void _ensureActiveLanguageSelected() {
+    final lc = _languageController;
+    if (lc == null || lc.isLoading || lc.languageList.isEmpty) return;
+    final currentSlug = lc.localeController.currentLanguageCode;
+    final isCurrentEnabled = lc.languageList.any((l) => l.slug == currentSlug);
+    if (!isCurrentEnabled) {
+      final deviceLang =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      final preferred = lc.languageList.firstWhere(
+        (l) => l.slug == deviceLang,
+        orElse: () => lc.languageList.first,
+      );
+      lc.selectLanguage(preferred);
+    }
+  }
+
+  @override
+  void dispose() {
+    _languageController?.removeListener(_ensureActiveLanguageSelected);
+    _languageController?.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _openLanguageSheet(BuildContext context, ChangeLanguageController lc) {
+    final accent = AppColors.primaryAccentOf(context);
+    final l10n = AppLocalizations.of(context)!;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surfaceOf(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderOf(sheetCtx),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  l10n.language,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimaryOf(sheetCtx),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                for (final lang in lc.languageList) ...[
+                  _OnboardingLanguageOption(
+                    language: lang,
+                    selected:
+                        lc.localeController.currentLanguageCode == lang.slug,
+                    accent: accent,
+                    onTap: () {
+                      lc.selectLanguage(lang);
+                      Navigator.pop(sheetCtx);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   List<OnboardingData> _getPages(
     BuildContext context,
@@ -87,12 +186,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return activePages;
   }
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
   void _skip(OnboardingController controller) {
     controller.finishOnboarding();
   }
@@ -118,29 +211,115 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           final isSingleSlide = pages.length <= 1;
           final isLastPage = _currentIndex >= pages.length - 1;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top bar (Only show Skip if multiple slides and not on the last page)
+              // Top bar: Firestore-enabled Language Selector + Skip button
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                 child: SizedBox(
                   height: 40,
-                  child: (!isSingleSlide && !isLastPage)
-                      ? Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: CommonButton(
-                            onPressed: () => _skip(controller),
-                            text: l10n.skip,
-                            type: CommonButtonType.text,
-                            foregroundColor: AppColors.textSecondaryOf(context),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (_languageController != null)
+                        ListenableBuilder(
+                          listenable: _languageController,
+                          builder: (context, _) {
+                            final lc = _languageController;
+                            if (lc.isLoading || lc.languageList.length <= 1) {
+                              return const SizedBox.shrink();
+                            }
+                            final currentCode =
+                                Localizations.localeOf(context).languageCode;
+                            final activeLang = lc.languageList.firstWhere(
+                              (l) => l.slug == currentCode,
+                              orElse: () => lc.languageList.first,
+                            );
+                            final accent = AppColors.primaryAccentOf(context);
+                            return Material(
+                              color: AppColors.surfaceOf(context),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                side: BorderSide(
+                                  color: AppColors.borderOf(context),
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => _openLanguageSheet(context, lc),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (activeLang.image.isNotEmpty)
+                                        ClipOval(
+                                          child: CachedImageWidget(
+                                            imageUrl: activeLang.image,
+                                            width: 18,
+                                            height: 18,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, _, _) => Icon(
+                                              Icons.language_rounded,
+                                              size: 16,
+                                              color: accent,
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.language_rounded,
+                                          size: 16,
+                                          color: accent,
+                                        ),
+                                      const SizedBox(width: 7),
+                                      Text(
+                                        activeLang.title.isNotEmpty
+                                            ? activeLang.title
+                                            : activeLang.slug.toUpperCase(),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color:
+                                              AppColors.textPrimaryOf(context),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 17,
+                                        color:
+                                            AppColors.textSecondaryOf(context),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         )
-                      : null,
+                      else
+                        const SizedBox.shrink(),
+                      if (!isSingleSlide && !isLastPage)
+                        CommonButton(
+                          onPressed: () => _skip(controller),
+                          text: l10n.skip,
+                          type: CommonButtonType.text,
+                          foregroundColor: AppColors.textSecondaryOf(context),
+                          textStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
 
@@ -284,9 +463,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         foregroundColor: AppColors.white,
                         borderRadius: AppRadius.mdAll,
                         elevation: 0,
-                        icon: Directionality.of(context) == TextDirection.rtl
-                            ? Icons.arrow_back_rounded
-                            : Icons.arrow_forward_rounded,
+                        customIconWidget: Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_rounded
+                              : Icons.arrow_forward_rounded,
+                          textDirection: TextDirection.ltr,
+                          size: 18,
+                          color: AppColors.white,
+                        ),
                         iconColor: AppColors.white,
                         iconPosition: IconPosition.end,
                         textStyle: const TextStyle(
@@ -299,8 +483,86 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
             ],
-          );
-        }),
+          ),
+        ),
+      );
+    }),
+      ),
+    );
+  }
+}
+
+class _OnboardingLanguageOption extends StatelessWidget {
+  const _OnboardingLanguageOption({
+    required this.language,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final LanguageModel language;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? accent.withValues(alpha: 0.10)
+          : AppColors.surfaceOf(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? accent : AppColors.borderOf(context),
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              if (language.image.isNotEmpty)
+                ClipOval(
+                  child: CachedImageWidget(
+                    imageUrl: language.image,
+                    width: 26,
+                    height: 26,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.language_rounded,
+                      size: 22,
+                      color: selected ? accent : AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                )
+              else
+                Icon(
+                  Icons.language_rounded,
+                  size: 22,
+                  color: selected ? accent : AppColors.textSecondaryOf(context),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  language.title.isNotEmpty
+                      ? language.title
+                      : language.slug.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_circle_rounded, color: accent, size: 22),
+            ],
+          ),
+        ),
       ),
     );
   }

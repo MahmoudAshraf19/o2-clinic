@@ -35,6 +35,7 @@ class SupportChatService {
     if (!chatDoc.exists) {
       await _chatRef(uid).set({
         'uid': uid,
+        'userId': uid,
         'title': 'O2 Clinic',
         'avatarPath': 'assets/images/logos/logo.png',
         'createdAt': Timestamp.fromDate(now),
@@ -43,6 +44,7 @@ class SupportChatService {
         'lastMessageKind': 'text',
         'lastMessageAt': Timestamp.fromDate(now),
         'lastSender': 'agent',
+        'unreadByPatient': 0,
       }, SetOptions(merge: true));
     }
 
@@ -59,6 +61,7 @@ class SupportChatService {
 
       await _chatRef(uid).set({
         'uid': uid,
+        'userId': uid,
         'title': 'O2 Clinic',
         'avatarPath': 'assets/images/logos/logo.png',
         'updatedAt': Timestamp.fromDate(now),
@@ -66,18 +69,36 @@ class SupportChatService {
         'lastMessageKind': 'text',
         'lastMessageAt': Timestamp.fromDate(now),
         'lastSender': 'agent',
+        'unreadByPatient': 0,
       }, SetOptions(merge: true));
     }
   }
 
-  Stream<List<ChatMessage>> watchMessages(String uid) {
+  Stream<List<ChatMessage>> watchMessages(String uid, {int limit = 60}) {
     return _messagesRef(uid)
         .orderBy('createdAt')
+        .limitToLast(limit)
         .snapshots(includeMetadataChanges: true)
         .map(
           (snap) =>
               snap.docs.map((e) => ChatMessage.fromMap(e.data())).toList(),
         );
+  }
+
+  Future<void> markReadByPatient(String uid) async {
+    try {
+      await _chatRef(uid).set({'unreadByPatient': 0}, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
+  Future<void> setPatientActiveInChat(String uid, bool active) async {
+    try {
+      await _chatRef(uid).set({
+        'patientActiveInChat': active,
+        'patientActiveUpdatedAt': FieldValue.serverTimestamp(),
+        if (active) 'unreadByPatient': 0,
+      }, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   Stream<SupportConversationSummary> watchSummary(String uid) {
@@ -104,16 +125,20 @@ class SupportChatService {
 
     final batch = _firestore.batch();
 
-    batch.set(_messagesRef(uid).doc(message.id), message.toMap());
+    final msgMap = message.toMap()
+      ..['createdAt'] = FieldValue.serverTimestamp()
+      ..['senderRole'] = 'patient';
+    batch.set(_messagesRef(uid).doc(message.id), msgMap);
 
     final Map<String, dynamic> chatUpdate = {
       'uid': uid,
+      'userId': uid,
       'title': 'O2 Clinic',
       'avatarPath': 'assets/images/logos/logo.png',
-      'updatedAt': Timestamp.fromDate(now),
+      'updatedAt': FieldValue.serverTimestamp(),
       'lastMessage': text,
       'lastMessageKind': 'text',
-      'lastMessageAt': Timestamp.fromDate(now),
+      'lastMessageAt': FieldValue.serverTimestamp(),
       'lastSender': 'user',
     };
 
@@ -165,16 +190,20 @@ class SupportChatService {
 
     final batch = _firestore.batch();
 
-    batch.set(_messagesRef(uid).doc(message.id), message.toMap());
+    final msgMap = message.toMap()
+      ..['createdAt'] = FieldValue.serverTimestamp()
+      ..['senderRole'] = 'patient';
+    batch.set(_messagesRef(uid).doc(message.id), msgMap);
 
     batch.set(_chatRef(uid), {
       'uid': uid,
+      'userId': uid,
       'title': 'O2 Clinic',
       'avatarPath': 'assets/images/logos/logo.png',
-      'updatedAt': Timestamp.fromDate(now),
+      'updatedAt': FieldValue.serverTimestamp(),
       'lastMessage': _buildLastMessageLabel(kind: kind, caption: caption),
       'lastMessageKind': kind.name,
-      'lastMessageAt': Timestamp.fromDate(now),
+      'lastMessageAt': FieldValue.serverTimestamp(),
       'lastSender': 'user',
     }, SetOptions(merge: true));
 

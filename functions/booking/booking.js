@@ -31,7 +31,38 @@ exports.sendAppointmentReminders = onSchedule(
   async () => {
     const db = admin.firestore();
     const now = new Date();
-    const batch = db.batch();
+    // Chunked batch writer to stay safely below Firestore's 500-op batch limit
+    const MAX_BATCH_OPS = 400;
+    let currentBatch = db.batch();
+    let opCount = 0;
+    const batchesToCommit = [];
+    const batch = {
+      set(ref, data, opts) {
+        if (opCount >= MAX_BATCH_OPS) {
+          batchesToCommit.push(currentBatch);
+          currentBatch = db.batch();
+          opCount = 0;
+        }
+        if (opts) currentBatch.set(ref, data, opts);
+        else currentBatch.set(ref, data);
+        opCount += 1;
+      },
+      update(ref, data) {
+        if (opCount >= MAX_BATCH_OPS) {
+          batchesToCommit.push(currentBatch);
+          currentBatch = db.batch();
+          opCount = 0;
+        }
+        currentBatch.update(ref, data);
+        opCount += 1;
+      },
+      async commit() {
+        if (opCount > 0) batchesToCommit.push(currentBatch);
+        for (const b of batchesToCommit) {
+          await b.commit();
+        }
+      },
+    };
     let processed = 0;
 
     // --- 12-Hour Window (For Specialized / clinical) ---
@@ -46,6 +77,7 @@ exports.sendAppointmentReminders = onSchedule(
       .collection("bookings")
       .where("schedule.timestamp", ">=", windowStart12)
       .where("schedule.timestamp", "<", windowEnd12)
+      .limit(200)
       .get();
 
     for (const doc of snapshot12.docs) {
@@ -76,10 +108,12 @@ exports.sendAppointmentReminders = onSchedule(
         title: {
           en: "Upcoming Medical Consultation",
           ar: "تذكير بموعد استشارة طبية",
+          he: "תזכורת לייעוץ רפואי קרוב",
         },
         body: {
           en: `This is a gentle reminder of your upcoming consultation with Dr. ${doctorNameEn} in approximately 12 hours. We look forward to welcoming you.`,
           ar: `نود تذكيركم بموعدكم القادم مع د. ${doctorNameAr} خلال 12 ساعة تقريباً. نتطلع لخدمتكم ورعايتكم.`,
+          he: `תזכורת עדינה לתור הייעוץ שלך עם ד"ר ${booking.doctor?.name_he || doctorNameEn} בעוד כ-12 שעות. נשמח לראותך.`,
         },
         data: {
           bookingId: doc.id,
@@ -112,6 +146,7 @@ exports.sendAppointmentReminders = onSchedule(
       .collection("bookings")
       .where("schedule.timestamp", ">=", windowStart24)
       .where("schedule.timestamp", "<", windowEnd24)
+      .limit(200)
       .get();
 
     for (const doc of snapshot24.docs) {
@@ -130,13 +165,16 @@ exports.sendAppointmentReminders = onSchedule(
 
       let serviceNameEn = "Medical Service";
       let serviceNameAr = "خدمة طبية";
+      let serviceNameHe = "שירות רפואי";
       
       if (type === "cosmetic" && booking.cosmetic) {
         serviceNameEn = booking.cosmetic.name_en || "Cosmetic Service";
         serviceNameAr = booking.cosmetic.name_ar || "خدمة تجميلية";
+        serviceNameHe = booking.cosmetic.name_he || serviceNameEn;
       } else if (type === "imaging" && booking.imaging) {
         serviceNameEn = booking.imaging.name_en || "Imaging Service";
         serviceNameAr = booking.imaging.name_ar || "أشعة";
+        serviceNameHe = booking.imaging.name_he || serviceNameEn;
       }
 
       const notificationId = `${doc.id}_reminder_24h`;
@@ -150,10 +188,12 @@ exports.sendAppointmentReminders = onSchedule(
         title: {
           en: "Upcoming Service Appointment",
           ar: "تذكير بموعد حجز",
+          he: "תזכורת לתור קרוב",
         },
         body: {
           en: `We gently remind you of your upcoming ${serviceNameEn} appointment tomorrow. Please ensure to follow any prior instructions provided.`,
           ar: `يرجى التكرم بالعلم أن موعدكم لخدمة ${serviceNameAr} سيكون غداً. نرجو الالتزام بأي تعليمات مسبقة إن وجدت، ونتمنى لكم دوام الصحة والعافية.`,
+          he: `תזכורת עדינה לתור שלך ל-${serviceNameHe} מחר. אנא הקפד לפעול לפי ההנחיות המוקדמות.`,
         },
         data: {
           bookingId: doc.id,
@@ -221,10 +261,12 @@ exports.sendAppointmentReminders = onSchedule(
         title: {
           en: "Online Consultation Starting Soon ⏱️",
           ar: "موعد استشارة أونلاين قريب ⏱️",
+          he: "ייעוץ מקוון מתחיל בקרוב ⏱️",
         },
         body: {
           en: `Reminder: Your online consultation with Dr. ${doctorNameEn} starts in approximately 30 minutes.`,
           ar: `تذكير: موعد الكشف الأونلاين مع د. ${doctorNameAr} يبدأ خلال 30 دقيقة تقريباً.`,
+          he: `תזכורת: הייעוץ המקוון שלך עם ד"ר ${booking.doctor?.name_he || doctorNameEn} מתחיל בעוד כ-30 דקות.`,
         },
         data: {
           bookingId: doc.id,
@@ -247,10 +289,12 @@ exports.sendAppointmentReminders = onSchedule(
           title: {
             en: "Upcoming Online Patient ⏱️",
             ar: "موعد مريض أونلاين ⏱️",
+            he: "מטופל מקוון קרוב ⏱️",
           },
           body: {
             en: `Reminder: You have an online consultation starting in 30 minutes.`,
             ar: `تذكير: لديك كشف أونلاين يبدأ خلال 30 دقيقة تقريباً.`,
+            he: `תזכורת: יש לך ייעוץ מקוון שמתחיל בעוד 30 דקות.`,
           },
           data: {
             bookingId: doc.id,
@@ -294,7 +338,7 @@ exports.onBookingCreated = require("firebase-functions/v2/firestore").onDocument
     const booking = event.data.data();
     const bookingId = event.params.bookingId;
     
-    if (!booking) return;
+    if (!booking || booking.skipTriggerNotification === true) return;
     
     const userId = getUserId(booking);
     if (!userId) {
@@ -307,16 +351,20 @@ exports.onBookingCreated = require("firebase-functions/v2/firestore").onDocument
     const time = booking.schedule?.time || "";
     let serviceNameEn = "Medical Service";
     let serviceNameAr = "خدمة طبية";
+    let serviceNameHe = "שירות רפואי";
 
     if (type === "cosmetic" && booking.cosmetic) {
       serviceNameEn = booking.cosmetic.name_en || "Cosmetic Service";
       serviceNameAr = booking.cosmetic.name_ar || "خدمة تجميلية";
+      serviceNameHe = booking.cosmetic.name_he || serviceNameEn;
     } else if (type === "imaging" && booking.imaging) {
       serviceNameEn = booking.imaging.name_en || "Imaging Service";
       serviceNameAr = booking.imaging.name_ar || "أشعة";
+      serviceNameHe = booking.imaging.name_he || serviceNameEn;
     } else if (type === "clinical" && booking.doctor) {
       serviceNameEn = `Consultation with Dr. ${booking.doctor.name_en}`;
       serviceNameAr = `استشارة مع د. ${booking.doctor.name_ar}`;
+      serviceNameHe = `ייעוץ עם ד"ר ${booking.doctor.name_he || booking.doctor.name_en}`;
     }
 
     const notificationId = `${bookingId}_created`;
@@ -327,10 +375,12 @@ exports.onBookingCreated = require("firebase-functions/v2/firestore").onDocument
       title: {
         en: "Booking Confirmed ✅",
         ar: "تم تأكيد الحجز ✅",
+        he: "ההזמנה אושרה ✅",
       },
       body: {
         en: `Your booking for ${serviceNameEn} has been scheduled successfully on ${date} at ${time}.`,
         ar: `تم تأكيد حجزك لـ ${serviceNameAr} بنجاح بتاريخ ${date} الساعة ${time}.`,
+        he: `ההזמנה שלך עבור ${serviceNameHe} נקבעה בהצלחה לתאריך ${date} בשעה ${time}.`,
       },
       data: {
         bookingId: bookingId,

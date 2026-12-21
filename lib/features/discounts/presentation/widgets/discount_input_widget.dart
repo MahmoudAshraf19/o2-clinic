@@ -1,22 +1,22 @@
-import '../../../../../../common/widgets/common_text_field.dart';
 import 'package:flutter/material.dart';
-import '../../../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
+import 'package:o2_clinic/common/widgets/common_text_field.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/theme/app_tokens.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
+
 import '../controllers/discount_controller.dart';
-import '../../../../../../core/theme/app_colors.dart';
 
 class DiscountInputWidget {
   static void show(BuildContext context, {String? doctorId}) {
     final discountController = Get.find<DiscountController>();
     final TextEditingController textController = TextEditingController();
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
 
     // Reset errors when opening
     discountController.verificationError.value = '';
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = Theme.of(context).cardColor;
-    final textCol =
-        Theme.of(context).textTheme.bodyLarge?.color ?? AppColors.textPrimary;
 
     Get.bottomSheet(
       Padding(
@@ -24,21 +24,18 @@ class DiscountInputWidget {
           bottom: MediaQuery.of(context).viewInsets.bottom,
         ),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(24),
-              topRight: Radius.circular(24),
+            color: AppColors.surfaceOf(context),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadius.xl),
             ),
-            border: isDark
-                ? Border(
-                    top: BorderSide(
-                      color: AppColors.primary.withValues(alpha: 0.3),
-                      width: 1,
-                    ),
-                  )
-                : null,
+            border: Border(
+              top: BorderSide(
+                color: AppColors.borderOf(context),
+                width: 1,
+              ),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -48,47 +45,44 @@ class DiscountInputWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    _getTranslatedString(
-                      'enter_coupon',
-                      Get.locale?.languageCode,
-                    ),
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: textCol,
-                    ),
+                    l10n.enterCouponCode,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.grey),
+                    icon: Icon(
+                      Icons.close,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
                     onPressed: () => Get.back(),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               CommonTextField(
                 controller: textController,
-                hint: _getTranslatedString(
-                  'coupon_hint',
-                  Get.locale?.languageCode,
-                ),
+                hint: l10n.couponCodeHint,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               Obx(() {
                 if (discountController.verificationError.value.isNotEmpty) {
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 12.0),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: Text(
                       discountController.verificationError.value,
-                      style: const TextStyle(
-                         color: AppColors.red,
-                        fontSize: 13,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.error,
+                            fontSize: 13,
+                          ),
                     ),
                   );
                 }
                 return const SizedBox.shrink();
               }),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -107,20 +101,17 @@ class DiscountInputWidget {
                               Get.back();
                             }
                           },
-                    text: _getTranslatedString(
-                      'apply',
-                      Get.locale?.languageCode,
-                    ),
+                    text: l10n.apply,
                     type: CommonButtonType.primary,
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.white,
-                    borderRadius: BorderRadius.circular(14),
+                    backgroundColor: accent,
+                    foregroundColor: AppColors.pureWhite,
+                    borderRadius: AppRadius.mdAll,
                     elevation: 0,
                     isLoading: discountController.isVerifyingCode.value,
-                    textStyle: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                   );
                 }),
               ),
@@ -132,28 +123,5 @@ class DiscountInputWidget {
       isScrollControlled: true,
       backgroundColor: AppColors.transparent,
     );
-  }
-
-  static String _getTranslatedString(String key, String? langCode) {
-    final lang = langCode ?? 'ar';
-    switch (key) {
-      case 'enter_coupon':
-        if (lang == 'ar') return 'إدخال كوبون الخصم';
-        if (lang == 'en') return 'Enter Discount Coupon';
-        if (lang == 'he') return 'הזן קופון הנחה';
-        return 'إدخال كوبون الخصم';
-      case 'coupon_hint':
-        if (lang == 'ar') return 'رقم الكوبون';
-        if (lang == 'en') return 'Coupon Code';
-        if (lang == 'he') return 'קוד קופון';
-        return 'رقم الكوبون';
-      case 'apply':
-        if (lang == 'ar') return 'تطبيق الكوبون';
-        if (lang == 'en') return 'Apply Coupon';
-        if (lang == 'he') return 'החל קופון';
-        return 'تطبيق الكوبون';
-      default:
-        return '';
-    }
   }
 }

@@ -203,6 +203,7 @@ class SupportConversationSummary {
   final String lastMessage;
   final String lastMessageKind;
   final DateTime? lastMessageAt;
+  final int unreadCount;
 
   const SupportConversationSummary({
     required this.uid,
@@ -211,42 +212,57 @@ class SupportConversationSummary {
     required this.lastMessage,
     required this.lastMessageKind,
     required this.lastMessageAt,
+    this.unreadCount = 0,
   });
 
   String get displayLastMessage {
-    if (lastMessage.isNotEmpty) return lastMessage;
+    final trimmed = lastMessage.trim();
+    if (trimmed.isNotEmpty) return trimmed;
 
     return switch (lastMessageKind) {
-      'image' => 'Photo',
-      'video' => 'Video',
-      'voice' => 'Voice note',
-      'options' => 'Options',
-      'typing' => 'Typing...',
-      _ => 'Tap to start chat',
+      'image' => '__ATTACHMENT_PHOTO__',
+      'video' => '__ATTACHMENT_VIDEO__',
+      'voice' => '__ATTACHMENT_VOICE__',
+      'options' => '__ATTACHMENT_MESSAGE__',
+      _ => '__TAP_TO_START__',
     };
+  }
+
+  static DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+    if (value is Timestamp) return value.toDate();
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    if (value is num) return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+    if (value is String) return DateTime.tryParse(value);
+    return null;
   }
 
   factory SupportConversationSummary.fromDoc(
     String uid,
     Map<String, dynamic>? data,
   ) {
-    final createdAtValue = data?['lastMessageAt'];
+    final lastMessageAt =
+        _parseDate(data?['lastMessageAt']) ??
+        _parseDate(data?['updatedAt']) ??
+        _parseDate(data?['lastMessageTime']) ??
+        _parseDate(data?['createdAt']);
 
-    DateTime? lastMessageAt;
-    if (createdAtValue is Timestamp) {
-      lastMessageAt = createdAtValue.toDate();
-    } else if (createdAtValue is String) {
-      lastMessageAt = DateTime.tryParse(createdAtValue);
-    }
+    final rawUnread =
+        data?['unreadByPatient'] ?? data?['unreadCount'] ?? data?['unread_count'];
+    final unread = rawUnread is num
+        ? rawUnread.toInt()
+        : int.tryParse(rawUnread?.toString() ?? '') ?? 0;
 
     return SupportConversationSummary(
       uid: uid,
       title: (data?['title'] ?? 'O2 Clinic').toString(),
       avatarPath: (data?['avatarPath'] ?? 'assets/images/logos/logo.png')
           .toString(),
-      lastMessage: (data?['lastMessage'] ?? '').toString(),
+      lastMessage: (data?['lastMessage'] ?? data?['lastMessageText'] ?? '')
+          .toString(),
       lastMessageKind: (data?['lastMessageKind'] ?? 'text').toString(),
       lastMessageAt: lastMessageAt,
+      unreadCount: unread < 0 ? 0 : unread,
     );
   }
 }

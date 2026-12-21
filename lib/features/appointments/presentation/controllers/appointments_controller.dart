@@ -93,7 +93,8 @@ class AppointmentsController extends GetxController {
     _subscription = null;
 
     final currentUser = user;
-    if (currentUser == null) {
+    if (currentUser == null || currentUser.isAnonymous) {
+      bookings.clear();
       isLoading.value = false;
       completeFirst();
       return;

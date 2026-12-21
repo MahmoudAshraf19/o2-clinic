@@ -1,18 +1,23 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
-
-import 'package:o2_clinic/common/widgets/common_snackbar.dart';
-import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
-import '../../features/auth/data/services/user_firestore_service.dart';
+import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/core/localization/locale_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/routes/app_routes.dart';
+import '../../core/services/notifications/device_token_sync_service.dart';
+import '../../features/auth/data/services/user_firestore_service.dart';
 
 class GlobalAuthController extends GetxController {
   StreamSubscription<User?>? _authSub;
   StreamSubscription<Map<String, dynamic>?>? _userDocSub;
+  StreamSubscription<String>? _tokenRefreshSub;
 
   final currentUserData = Rxn<Map<String, dynamic>>();
+  bool _isSigningOut = false;
 
   @override
   void onInit() {
@@ -20,12 +25,32 @@ class GlobalAuthController extends GetxController {
     _authSub = FirebaseAuth.instance.authStateChanges().listen(
       _onAuthStateChanged,
     );
+    if (!kIsWeb) {
+      _tokenRefreshSub = FirebaseMessaging.instance.onTokenRefresh.listen((
+        newToken,
+      ) {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user != null && !user.isAnonymous && newToken.isNotEmpty) {
+          DeviceTokenSyncService.instance.registerForUser(
+            user.uid,
+            explicitToken: newToken,
+            force: true,
+          );
+        }
+      });
+    }
   }
 
   void _onAuthStateChanged(User? user) {
     _userDocSub?.cancel();
-    if (user != null) {
-      _updateFcmToken(user.uid);
+    if (user != null && !user.isAnonymous) {
+      // Atomically bind this device token to the newly signed-in account
+      // (and strip any previous account's stale association on the backend).
+      DeviceTokenSyncService.instance.registerForUser(user.uid);
+
+      if (Get.isRegistered<LocaleController>()) {
+        Get.find<LocaleController>().syncLanguageToBackend();
+      }
 
       _userDocSub = UserFirestoreService.instance.streamUser(user.uid).listen((
         data,
@@ -34,8 +59,10 @@ class GlobalAuthController extends GetxController {
           currentUserData.value = data;
 
           final isBlocked = data['isBlocked'] == true;
-          if (isBlocked) {
-            _handleBlockedUser();
+          final isDeleted =
+              data['isDeleted'] == true || data['status'] == 'deleted';
+          if (isBlocked || isDeleted) {
+            _handleBlockedUser(isDeleted: isDeleted);
           }
         } else {
           currentUserData.value = null;
@@ -44,39 +71,51 @@ class GlobalAuthController extends GetxController {
     } else {
       UserFirestoreService.instance.clearCache();
       currentUserData.value = null;
-    }
-  }
-
-  // _onUserDocUpdated removed as it's now handled inline
-
-  Future<void> _updateFcmToken(String uid) async {
-    if (kIsWeb) return;
-    try {
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null && token.isNotEmpty) {
-        await UserFirestoreService.instance.updateUser(
-          uid: uid,
-          data: {'auth.fcm_token': token},
-        );
+      if (Get.isRegistered<LocaleController>()) {
+        Get.find<LocaleController>().syncLanguageToBackend();
       }
-    } catch (e) {
-      /* ignore */
     }
   }
 
-  Future<void> _handleBlockedUser() async {
-    await FirebaseAuth.instance.signOut();
+  /// Centralized, account-isolated logout:
+  /// 1. Atomically unregisters this device's FCM token from the current account
+  ///    BEFORE signing out (while the user's auth token is still valid).
+  /// 2. Cancels all account-specific local scheduled notifications.
+  /// 3. Clears local user caches and signs out of Firebase Auth.
+  Future<void> signOutSafely() async {
+    if (_isSigningOut) return;
+    _isSigningOut = true;
+    try {
+      await DeviceTokenSyncService.instance.unregisterBeforeSignOut();
+      _userDocSub?.cancel();
+      UserFirestoreService.instance.clearCache();
+      currentUserData.value = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('user_role');
+      await FirebaseAuth.instance.signOut();
+    } finally {
+      _isSigningOut = false;
+    }
+  }
 
-    // Redirect to main navigation (which will show the home page for guests)
+  Future<void> _handleBlockedUser({bool isDeleted = false}) async {
+    await signOutSafely();
+
     Get.offAllNamed(AppRoutes.mainNavigation);
 
-    CommonSnackbar.showSuccess(title: 'Account Blocked', message: 'Your account has been blocked. Please contact the administration.');
+    CommonSnackbar.showError(
+      title: isDeleted ? 'Account Deleted' : 'Account Blocked',
+      message: isDeleted
+          ? 'This account is no longer active.'
+          : 'Your account has been blocked. Please contact the administration.',
+    );
   }
 
   @override
   void onClose() {
     _authSub?.cancel();
     _userDocSub?.cancel();
+    _tokenRefreshSub?.cancel();
     super.onClose();
   }
 }

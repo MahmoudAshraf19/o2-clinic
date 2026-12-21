@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
+/// صف معلومات داخل مجموعة (يوضع داخل ProfileInfoGroup).
 class ProfileDetailCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -18,71 +19,51 @@ class ProfileDetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.28),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+    final theme = Theme.of(context);
+    final muted =
+        theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.62) ??
+        AppColors.grey500;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 42,
-            height: 42,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, size: 20, color: AppColors.white),
+            child: Icon(icon, size: 21, color: AppColors.primary),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  title.toUpperCase(),
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color:
-                        Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.color?.withValues(alpha: 0.7) ??
-                        AppColors.grey500,
-                    letterSpacing: 1.0,
-                    height: 1.0,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: muted,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
-                  value,
+                  value.isEmpty ? '—' : value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
                     color:
-                        Theme.of(context).textTheme.bodyLarge?.color ??
+                        theme.textTheme.bodyLarge?.color ??
                         AppColors.textPrimary,
-                    height: 1.0,
                   ),
                 ),
                 if (subtitle != null) ...[
@@ -91,14 +72,7 @@ class ProfileDetailCard extends StatelessWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color:
-                          Theme.of(context).textTheme.bodyMedium?.color
-                              ?.withValues(alpha: 0.7) ??
-                          AppColors.grey500,
-                      height: 1.0,
-                    ),
+                    style: TextStyle(fontSize: 11.5, color: muted),
                   ),
                 ],
               ],
@@ -106,6 +80,46 @@ class ProfileDetailCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// حاوية تجمع الصفوف مع فواصل أنيقة.
+class ProfileInfoGroup extends StatelessWidget {
+  final List<Widget> children;
+  const ProfileInfoGroup({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      items.add(children[i]);
+      if (i != children.length - 1) {
+        items.add(
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: 74,
+            endIndent: 16,
+            color: AppColors.borderOf(context),
+          ),
+        );
+      }
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(children: items),
     );
   }
 }

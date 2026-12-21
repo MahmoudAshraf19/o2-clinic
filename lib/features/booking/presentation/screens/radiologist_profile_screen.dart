@@ -1,8 +1,11 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/common/widgets/common_avatar.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/theme/app_tokens.dart';
+import 'package:o2_clinic/core/widgets/o2_card.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
 
-import '../../../../core/theme/app_colors.dart';
 import '../../../services/data/models/radiologist_model.dart';
 
 class RadiologistProfileScreen extends StatelessWidget {
@@ -20,207 +23,128 @@ class RadiologistProfileScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: O2PageAppBar(title: name),
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(context, name),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
-                child: Column(
-                  children: [
-                    _buildDoctorHeader(name, title),
-                    const SizedBox(height: 18),
-                    if (desc.isNotEmpty) _buildAboutCard(langCode, desc),
-                    const SizedBox(height: 18),
-                    _buildPriceCard(langCode, price),
-                    const SizedBox(height: 40),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+          child: Column(
+            children: [
+              _buildDoctorHeader(context, name, title),
+              const SizedBox(height: 18),
+              if (desc.isNotEmpty) _buildAboutCard(context, langCode, desc),
+              const SizedBox(height: 18),
+              _buildPriceCard(context, langCode, price),
+              const SizedBox(height: 40),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildTopBar(BuildContext context, String name) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildDoctorHeader(BuildContext context, String name, String title) {
+    final accent = AppColors.primaryAccentOf(context);
 
-  Widget _buildDoctorHeader(String name, String title) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.03),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
+    return O2Card(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      borderRadius: AppRadius.xlAll,
       child: Column(
         children: [
           Container(
-            width: 110,
-            height: 110,
+            padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.15),
+                color: accent.withValues(alpha: 0.25),
                 width: 3,
               ),
-              image: DecorationImage(
-                image: radiologist.image.isNotEmpty
-                    ? CachedNetworkImageProvider(radiologist.image)
-                    : const AssetImage('assets/images/common/Doctor_avatar.jpg')
-                          as ImageProvider,
+            ),
+            child: CommonAvatar(
+              size: 104,
+              imageUrl: radiologist.image.isNotEmpty ? radiologist.image : null,
+              backgroundColor: AppColors.elevatedSurfaceOf(context),
+              fallbackWidget: Image.asset(
+                'assets/images/common/Doctor_avatar.jpg',
                 fit: BoxFit.cover,
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Text(
             name,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-
-              color: AppColors.textPrimary,
-            ),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimaryOf(context),
+                ),
           ),
           const SizedBox(height: 6),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-
-              color: AppColors.primary,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAboutCard(String langCode, String desc) {
-    return Container(
-      width: double.infinity,
+  Widget _buildAboutCard(BuildContext context, String langCode, String desc) {
+    final accent = AppColors.primaryAccentOf(context);
+    final label = langCode == 'ar'
+        ? 'نبذة عن الطبيب'
+        : (langCode == 'he' ? 'אודות הרופא' : 'About the Doctor');
+
+    return O2Card(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.03),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
+      borderRadius: AppRadius.xlAll,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.info_rounded, color: AppColors.primary, size: 20),
-              const SizedBox(width: 8),
+              Icon(Icons.info_rounded, color: accent, size: 20),
+              const SizedBox(width: AppSpacing.xs),
               Text(
-                langCode == 'ar' ? "نبذة عن الطبيب" : "About the Doctor",
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-
-                  color: AppColors.textPrimary,
-                ),
+                label,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             desc,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.6,
-              color: AppColors.textSecondary,
-
-              fontWeight: FontWeight.w500,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: 14,
+                  height: 1.6,
+                  color: AppColors.textSecondaryOf(context),
+                  fontWeight: FontWeight.w500,
+                ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildPriceCard(String langCode, int price) {
-    return Container(
-      width: double.infinity,
+  Widget _buildPriceCard(BuildContext context, String langCode, int price) {
+    final accent = AppColors.primaryAccentOf(context);
+    final label = langCode == 'ar'
+        ? 'سعر الاستشارة'
+        : (langCode == 'he' ? 'מחיר ייעוץ' : 'Consultation Price');
+
+    return O2Card(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.03),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
+      borderRadius: AppRadius.xlAll,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -228,29 +152,27 @@ class RadiologistProfileScreen extends StatelessWidget {
             children: [
               Icon(
                 Icons.monetization_on_rounded,
-                color: AppColors.primary,
+                color: accent,
                 size: 22,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Text(
-                langCode == 'ar' ? "سعر الاستشارة" : "Consultation Price",
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-
-                  color: AppColors.textPrimary,
-                ),
+                label,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
               ),
             ],
           ),
           Text(
-            "$price₪",
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-
-              color: AppColors.primary,
-            ),
+            '$price₪',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
           ),
         ],
       ),

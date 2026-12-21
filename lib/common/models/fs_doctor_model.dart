@@ -87,6 +87,36 @@ class DoctorModel {
     return descriptionEn;
   }
 
+  Map<String, dynamic> toCacheMap() => {
+        'id': id,
+        'name_en': nameEn,
+        'name_ar': nameAr,
+        'name_he': nameHe,
+        'title_en': titleEn,
+        'title_ar': titleAr,
+        'title_he': titleHe,
+        'email': email,
+        'image': image,
+        'description_en': descriptionEn,
+        'description_ar': descriptionAr,
+        'description_he': descriptionHe,
+        'max_booking': maxBooking,
+        'availability_day': availabilityDay,
+        'availability_day_online': availabilityDayOnline,
+        'is_top_rate_enable': isTopRateEnable,
+        'the_top': theTop,
+        'is_online_consultation_available': isOnlineConsultationAvailable,
+        'specialty': specialty,
+        'years_experience': yearsExperience,
+        'price': price,
+        'price_for_online': priceForOnline,
+        'schedule_type': scheduleType,
+        if (monthlySchedule != null) 'monthly_schedule': monthlySchedule,
+        'reviews_count': reviewsCount,
+        'total_rating_score': totalRatingScore,
+        'rating_average': ratingAverage,
+      };
+
   factory DoctorModel.fromMap({
     required String id,
     required Map<String, dynamic> map,

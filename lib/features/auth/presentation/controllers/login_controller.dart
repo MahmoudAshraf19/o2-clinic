@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import '../../../../common/utils/validators.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/utils/auth_error_handler.dart';
+import '../../data/services/consent_service.dart';
 import '../../data/services/user_firestore_service.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,6 +20,7 @@ class LoginController extends GetxController {
 
   final isLoading = false.obs;
   final obscurePassword = true.obs;
+  final consentAccepted = false.obs;
   final isDoctorLoginAvailable = true.obs;
   StreamSubscription? _doctorBtnSub;
 
@@ -115,9 +117,16 @@ class LoginController extends GetxController {
 
         if (userData['isBlocked'] == true) {
           await FirebaseAuth.instance.signOut();
-          CommonSnackbar.showSuccess(title: 'Account Blocked', message: 'Your account is currently blocked. Please contact the administration.');
+          CommonSnackbar.showError(
+            title: 'Account Blocked',
+            message: 'Your account is currently blocked. Please contact the administration.',
+          );
           return;
         }
+      }
+
+      if (userCred.user != null) {
+        await ConsentService.instance.recordConsent(uid: userCred.user!.uid);
       }
 
       final prefs = await SharedPreferences.getInstance();

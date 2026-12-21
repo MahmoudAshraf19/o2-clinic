@@ -8,7 +8,10 @@ class NotificationsController extends GetxController {
   final NotificationsFirestoreService _service =
       NotificationsFirestoreService();
   final RxList<NotificationModel> notifications = <NotificationModel>[].obs;
+  final RxBool isLoading = true.obs;
+  final RxString errorMessage = ''.obs;
   StreamSubscription? _sub;
+  String? _activeUid;
 
   StreamSubscription? _authSub;
 
@@ -18,26 +21,63 @@ class NotificationsController extends GetxController {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       _listenToNotifications(user?.uid);
     });
-    // Also try immediately just in case
+  }
+
+  void retry() {
+    _activeUid = null;
     _listenToNotifications(FirebaseAuth.instance.currentUser?.uid);
   }
 
   void _listenToNotifications(String? uid) {
+    if (_activeUid == uid && _sub != null) return;
+    _activeUid = uid;
     _sub?.cancel();
+    _sub = null;
+    errorMessage.value = '';
     if (uid != null && uid.isNotEmpty) {
-      _sub = _service.watchUserNotifications(uid).listen((data) {
-        final deduplicated = <NotificationModel>[];
-
-        for (final n in data) {
-          // Removed deduplication to allow all booking updates to show
-          deduplicated.add(n);
-        }
-
-        notifications.value = deduplicated;
-      });
+      isLoading.value = true;
+      _sub = _service.watchUserNotifications(uid).listen(
+        (data) {
+          notifications.value = _deduplicateChatNotifications(data);
+          isLoading.value = false;
+          errorMessage.value = '';
+        },
+        onError: (Object err) {
+          isLoading.value = false;
+          errorMessage.value = 'Unable to load notifications.';
+        },
+      );
     } else {
       notifications.clear();
+      isLoading.value = false;
     }
+  }
+
+  /// Ensures at most ONE notification per chat room is shown in the dropdown
+  /// and notifications screen (keeping the newest entry per chatRoomId).
+  List<NotificationModel> _deduplicateChatNotifications(
+    List<NotificationModel> raw,
+  ) {
+    final seenChatKeys = <String>{};
+    final result = <NotificationModel>[];
+
+    for (final item in raw) {
+      if (item.type == 'message') {
+        final roomId = item.data['chatRoomId']?.toString().trim() ?? '';
+        final screen = item.data['screen']?.toString().trim() ?? '';
+        final key = roomId.isNotEmpty
+            ? 'chat_$roomId'
+            : (screen == 'chat' || screen == 'support_chat'
+                  ? 'chat_support'
+                  : '');
+        if (key.isNotEmpty) {
+          if (seenChatKeys.contains(key)) continue;
+          seenChatKeys.add(key);
+        }
+      }
+      result.add(item);
+    }
+    return result;
   }
 
   @override
@@ -60,9 +100,9 @@ class NotificationsController extends GetxController {
   }
 
   void markAllAsRead() {
-    final unread = newNotifications;
-    for (final n in unread) {
-      _service.markAsRead(n.id);
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null && uid.isNotEmpty) {
+      _service.markAllAsRead(uid);
     }
   }
 

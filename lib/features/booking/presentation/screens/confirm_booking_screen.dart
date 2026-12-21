@@ -1,26 +1,36 @@
 // ignore_for_file: use_build_context_synchronously
-import 'package:o2_clinic/l10n/app_localizations.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:intl/intl.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:o2_clinic/common/widgets/common_snackbar.dart';
-import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
-
+import 'package:o2_clinic/core/motion/app_transitions.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+import 'package:o2_clinic/common/controllers/app_constants_controller.dart';
+import 'package:o2_clinic/common/controllers/global_auth_controller.dart';
+import 'package:o2_clinic/common/models/fs_doctor_model.dart';
+import 'package:o2_clinic/common/widgets/common_avatar.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
+import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/utils/name_utils.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
 import 'package:o2_clinic/features/booking/data/models/booking_request_models.dart';
 import 'package:o2_clinic/features/booking/data/services/fs_bookings_firestore_service.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:o2_clinic/features/booking/presentation/controllers/clinical_booking_controller.dart';
+import 'package:o2_clinic/features/discounts/presentation/controllers/discount_controller.dart';
+import 'package:o2_clinic/features/discounts/presentation/controllers/welcome_discount_controller.dart';
+import 'package:o2_clinic/features/discounts/presentation/widgets/discount_input_widget.dart';
+import 'package:o2_clinic/features/discounts/presentation/widgets/welcome_discount_banner.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
-import '../../../../common/controllers/global_auth_controller.dart';
-import '../../../../common/models/fs_doctor_model.dart';
-import '../controllers/clinical_booking_controller.dart';
-import '../../../../common/controllers/app_constants_controller.dart';
-import '../../../discounts/presentation/controllers/discount_controller.dart';
-import '../../../discounts/presentation/widgets/discount_input_widget.dart';
 import 'booking_success_screen.dart';
+
+String _tr(BuildContext context, String ar, String en, String he) {
+  final lang = Localizations.localeOf(context).languageCode;
+  if (lang == 'ar') return ar;
+  if (lang == 'he') return he;
+  return en;
+}
 
 class ConfirmBookingScreen extends StatefulWidget {
   final DoctorModel doctor;
@@ -43,18 +53,89 @@ class ConfirmBookingScreen extends StatefulWidget {
 }
 
 class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
+  static const _green = Color(0xFF22C55E);
+
   bool _isBooking = false;
+  bool _useWelcomeDiscount = true;
   final DiscountController discountController = Get.put(DiscountController());
+
+  String get _welcomeServiceType =>
+      widget.isOnline ? 'online_consultation' : 'clinical';
 
   @override
   void dispose() {
-    // Reset discount when leaving
     discountController.removeDiscountCode();
     super.dispose();
   }
 
+  // ===========================================================================
+  // Price helper (shared by UI + booking)
+  // ===========================================================================
+
+  ({num original, num discount, num finalAmount}) _price() {
+    final original = widget.isOnline
+        ? widget.doctor.priceForOnline
+        : widget.doctor.price;
+    final code = discountController.currentValidCode.value;
+    final type = discountController.discountTypes.firstWhereOrNull(
+      (t) => t.id == code?.discountTypeId,
+    );
+
+    num finalAmount = original;
+    num discountAmount = 0;
+
+    if (code != null && type != null) {
+      if (type.calculationMethod == 'percentage') {
+        discountAmount = (original * (code.value / 100));
+        if (code.maximumDiscountAmount != null &&
+            discountAmount > code.maximumDiscountAmount!) {
+          discountAmount = code.maximumDiscountAmount!;
+        }
+        finalAmount = original - discountAmount;
+      } else if (type.calculationMethod == 'fixed') {
+        discountAmount = code.value;
+        finalAmount = original - discountAmount;
+      } else if (type.calculationMethod == 'free') {
+        discountAmount = original;
+        finalAmount = 0;
+      }
+      if (finalAmount < 0) finalAmount = 0;
+    } else if (_useWelcomeDiscount &&
+        Get.isRegistered<WelcomeDiscountController>()) {
+      final welcomeCtrl = Get.find<WelcomeDiscountController>();
+      discountAmount =
+          welcomeCtrl.previewDiscountAmount(_welcomeServiceType, original);
+      finalAmount = (original - discountAmount).clamp(0, original);
+    }
+
+    return (
+      original: original,
+      discount: discountAmount,
+      finalAmount: finalAmount,
+    );
+  }
+
+  String _formatNum(num v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
+  String _translateTime(String time, String lang) {
+    if (lang == 'ar') {
+      return time.replaceAll('AM', 'ص').replaceAll('PM', 'م');
+    }
+    if (lang == 'he') {
+      return time.replaceAll('AM', 'לפנה״צ').replaceAll('PM', 'אחה״צ');
+    }
+    return time;
+  }
+
+  // ===========================================================================
+  // Build
+  // ===========================================================================
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -62,38 +143,272 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
           children: [
             _topBar(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sectionTitle(AppLocalizations.of(context)!.doctorDetails),
-                    SizedBox(height: 10),
-                    _doctorCard(),
-                    SizedBox(height: 18),
-                    _sectionTitle(
-                      AppLocalizations.of(context)!.appointmentSchedule,
-                    ),
-                    SizedBox(height: 10),
-                    _scheduleCard(),
-                    SizedBox(height: 18),
-                    _sectionTitle(AppLocalizations.of(context)!.clinicLocation),
-                    SizedBox(height: 10),
-                    _locationCard(),
-                    SizedBox(height: 18),
-                    _sectionTitle(AppLocalizations.of(context)!.paymentSummary),
-                    SizedBox(height: 10),
-                    _paymentCard(),
-                    SizedBox(height: 12),
-                    _discountSection(),
-                    SizedBox(height: 18),
-                    _sectionTitle(AppLocalizations.of(context)!.patientInfo),
-                    SizedBox(height: 10),
-                    _patientCard(),
-                    SizedBox(height: 24),
-                    _bottomBar(context),
+              child: ListView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                children: [
+                  _Reveal(delayMs: 0, child: _ticketCard()),
+                  const SizedBox(height: 22),
+                  _sectionTitle(Icons.receipt_long_rounded, l10n.paymentSummary),
+                  const SizedBox(height: 12),
+                  _Reveal(delayMs: 80, child: _paymentCard()),
+                  const SizedBox(height: 22),
+                  _sectionTitle(Icons.person_rounded, l10n.patientInfo),
+                  const SizedBox(height: 12),
+                  _Reveal(delayMs: 140, child: _patientCard()),
+                ],
+              ),
+            ),
+            _bottomBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // Top bar + titles
+  // ===========================================================================
+
+  Widget _topBar() {
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+      child: Row(
+        children: [
+          O2BackButton(onTap: () => Get.back()),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.confirmation,
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.4,
+                    height: 1.1,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.reviewAppointmentDetails,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(Icons.fact_check_rounded, color: accent, size: 22),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(IconData icon, String text) {
+    final accent = AppColors.primaryAccentOf(context);
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, size: 18, color: accent),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+            color: AppColors.textPrimaryOf(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ===========================================================================
+  // Ticket card (doctor + schedule + location)
+  // ===========================================================================
+
+  Widget _ticketCard() {
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
+    final doctor = widget.doctor;
+
+    var name = doctor.nameEn;
+    if (lang == 'ar' && doctor.nameAr.isNotEmpty) name = doctor.nameAr;
+    if (lang == 'he' && doctor.nameHe.isNotEmpty) name = doctor.nameHe;
+
+    var title = doctor.titleEn;
+    if (lang == 'ar' && doctor.titleAr.isNotEmpty) title = doctor.titleAr;
+    if (lang == 'he' && doctor.titleHe.isNotEmpty) title = doctor.titleHe;
+
+    final dateStr = DateFormat('EEEE, d MMM yyyy', lang).format(widget.selectedDate);
+    final timeStr = _translateTime(widget.selectedTime, lang);
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.16),
+            blurRadius: 26,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.primary,
+                    AppColors.primary.withValues(alpha: 0.78),
                   ],
                 ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: CommonAvatar(
+                      size: 56,
+                      imageUrl: doctor.image.isEmpty ? null : doctor.image,
+                      assetPath: 'assets/images/common/Doctor_avatar.jpg',
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.doctorDetails,
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 0.6,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white.withValues(alpha: 0.75),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            height: 1.2,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (title.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.verified_rounded, color: Colors.white, size: 24),
+                ],
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceOf(context),
+                border: Border.all(color: AppColors.borderOf(context)),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(26),
+                  bottomRight: Radius.circular(26),
+                ),
+              ),
+              child: Column(
+                children: [
+                  _Dashed(color: AppColors.borderOf(context)),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _detail(
+                          Icons.calendar_month_rounded,
+                          _tr(context, 'التاريخ', 'Date', 'תאריך'),
+                          dateStr,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _detail(
+                          Icons.access_time_filled_rounded,
+                          l10n.time,
+                          timeStr,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _detail(
+                          widget.isOnline
+                              ? Icons.videocam_rounded
+                              : Icons.location_on_rounded,
+                          l10n.clinicLocation,
+                          widget.isOnline
+                              ? l10n.onlineConsultation
+                              : l10n.o2ClinicMainBranchnfloor4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -102,377 +417,353 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
     );
   }
 
-  // ================= UI =================
-
-  Widget _topBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          GestureDetector(
-            onTap: () => Get.back(),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.primary,
-              ),
-            ),
+  Widget _detail(IconData icon, String label, String value) {
+    final accent = AppColors.primaryAccentOf(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(12),
           ),
-          SizedBox(width: 12),
-          Column(
+          child: Icon(icon, size: 19, color: accent),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                AppLocalizations.of(context)!.confirmation,
+                label,
                 style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
-                  fontFamily: AppFonts.dancingScript,
-                  letterSpacing: 0.4,
-                  height: 1,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondaryOf(context),
                 ),
               ),
-              SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
-                AppLocalizations.of(context)!.reviewAppointmentDetails,
+                value,
                 style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(context).textTheme.bodyMedium?.color
-                      ?.withValues(alpha: 0.7)
-                      .withValues(alpha: 0.75),
-                  fontWeight: FontWeight.w500,
+                  fontSize: 14.5,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimaryOf(context),
                 ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _sectionTitle(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 18,
-        fontFamily: AppFonts.dancingScript,
-        color: AppColors.primary,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  Widget _doctorCard() {
-    final lang = Get.locale?.languageCode ?? 'en';
-    String doctorName = widget.doctor.nameEn;
-    if (lang == 'ar' && widget.doctor.nameAr.isNotEmpty) {
-      doctorName = widget.doctor.nameAr;
-    }
-    if (lang == 'he' && widget.doctor.nameHe.isNotEmpty) {
-      doctorName = widget.doctor.nameHe;
-    }
-
-    String doctorTitle = widget.doctor.titleEn;
-    if (lang == 'ar' && widget.doctor.titleAr.isNotEmpty) {
-      doctorTitle = widget.doctor.titleAr;
-    }
-    if (lang == 'he' && widget.doctor.titleHe.isNotEmpty) {
-      doctorTitle = widget.doctor.titleHe;
-    }
-
-    return _card(
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundImage: widget.doctor.image.isNotEmpty
-                ? CachedNetworkImageProvider(widget.doctor.image)
-                : null,
-            child: widget.doctor.image.isEmpty
-                ? Icon(Icons.person, color: AppColors.white)
-                : null,
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  doctorName,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  doctorTitle,
-                  style: TextStyle(color: AppColors.grey, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.verified, color: AppColors.primary),
-        ],
-      ),
-    );
-  }
-
-  Widget _scheduleCard() {
-    final lang = Get.locale?.languageCode ?? 'en';
-    final formattedDate = DateFormat(
-      'd MMM yyyy',
-      lang,
-    ).format(widget.selectedDate);
-
-    String translatedTime = widget.selectedTime;
-    if (lang == 'ar') {
-      translatedTime = translatedTime
-          .replaceAll('AM', 'ص')
-          .replaceAll('PM', 'م');
-    } else if (lang == 'he') {
-      translatedTime = translatedTime
-          .replaceAll('AM', 'לפנה״צ')
-          .replaceAll('PM', 'אחה״צ');
-    }
-
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.calendar_month, color: AppColors.primary),
-              SizedBox(width: 8),
-              Text(
-                formattedDate,
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-          SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              translatedTime,
-              style: TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _locationCard() {
-    return _card(
-      child: Row(
-        children: [
-          Icon(Icons.location_on, color: AppColors.primary),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              widget.isOnline
-                  ? (AppLocalizations.of(context)!.onlineConsultation)
-                  : AppLocalizations.of(context)!.o2ClinicMainBranchnfloor4,
-              style: TextStyle(color: AppColors.grey),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  // ===========================================================================
+  // Payment + coupon
+  // ===========================================================================
 
   Widget _paymentCard() {
-    final originalAmount = widget.isOnline
-        ? widget.doctor.priceForOnline
-        : widget.doctor.price;
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.4)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-          ),
-        ],
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.borderOf(context)),
       ),
       child: Obx(() {
         final currency =
             Get.find<AppConstantsController>().currencySymbol.value;
         final code = discountController.currentValidCode.value;
-        final type = discountController.discountTypes.firstWhereOrNull(
-          (t) => t.id == code?.discountTypeId,
-        );
-
-        num finalAmount = originalAmount;
-        num discountAmount = 0;
-
-        if (code != null && type != null) {
-          if (type.calculationMethod == 'percentage') {
-            discountAmount = (originalAmount * (code.value / 100));
-            if (code.maximumDiscountAmount != null &&
-                discountAmount > code.maximumDiscountAmount!) {
-              discountAmount = code.maximumDiscountAmount!;
-            }
-            finalAmount = originalAmount - discountAmount;
-          } else if (type.calculationMethod == 'fixed') {
-            discountAmount = code.value;
-            finalAmount = originalAmount - discountAmount;
-          } else if (type.calculationMethod == 'free') {
-            discountAmount = originalAmount;
-            finalAmount = 0;
-          }
-          if (finalAmount < 0) finalAmount = 0;
-        }
+        final p = _price();
 
         return Column(
           children: [
+            _row(
+              _tr(context, 'سعر الكشف', 'Consultation fee', 'עלות ייעוץ'),
+              '${_formatNum(p.original)} $currency',
+              strike: code != null,
+            ),
             if (code != null) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppLocalizations.of(
-                      context,
-                    )!.paymentSummary, // Or original price text
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-
-                      color: Theme.of(context).textTheme.bodyLarge?.color,
-                    ),
-                  ),
-                  Text(
-                    "$originalAmount $currency",
-                    style: TextStyle(
-                      fontSize: 14,
-                      decoration: TextDecoration.lineThrough,
-                      color: AppColors.grey,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 10),
+              _row(
+                code.localizedTitle,
+                '-${_formatNum(p.discount)} $currency',
+                color: _green,
               ),
-              SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    code.localizedTitle,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-
-                      color: AppColors.green,
-                    ),
-                  ),
-                  Text(
-                    "-$discountAmount $currency",
-                    style: TextStyle(fontSize: 14, color: AppColors.green),
-                  ),
-                ],
-              ),
-              const Divider(height: 20),
             ],
+            const SizedBox(height: 14),
+            Divider(height: 1, color: AppColors.borderOf(context)),
+            const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  AppLocalizations.of(context)!.totalPayment,
+                  l10n.totalPayment,
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
-
-                    color: Theme.of(context).textTheme.bodyLarge?.color,
                     fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
                 Text(
-                  "$finalAmount $currency",
+                  '${_formatNum(p.finalAmount)} $currency',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
-                    color: AppColors.primary,
+                    color: accent,
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 16),
+            _discountSection(),
           ],
         );
       }),
     );
   }
 
-  Widget _discountSection() {
-    final langCode = Get.locale?.languageCode ?? 'ar';
-    String askText = 'هل لديك كوبون خصم؟';
-    if (langCode == 'en') askText = 'Do you have a discount coupon?';
-    if (langCode == 'he') askText = 'יש לך קופון הנחה?';
+  Widget _row(String label, String value, {bool strike = false, Color? color}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: color ?? AppColors.textSecondaryOf(context),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            decoration: strike ? TextDecoration.lineThrough : null,
+            color: color ??
+                (strike
+                    ? AppColors.textSecondaryOf(context)
+                    : AppColors.textPrimaryOf(context)),
+          ),
+        ),
+      ],
+    );
+  }
 
-    return Obx(() {
-      if (discountController.currentValidCode.value != null) {
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.check_circle, color: AppColors.green, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  discountController.currentValidCode.value!.code,
-                  style: TextStyle(
-                    color: AppColors.green,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            CommonButton(
-              onPressed: () => discountController.removeDiscountCode(),
-              text: '',
-              type: CommonButtonType.text,
-              icon: Icons.close,
-              foregroundColor: AppColors.red,
-            ),
-          ],
-        );
-      }
-      return GestureDetector(
-        onTap: () => DiscountInputWidget.show(
-          context,
-          doctorId: widget.doctor.id,
+  Widget _discountSection() {
+    final accent = AppColors.primaryAccentOf(context);
+    final applied = discountController.currentValidCode.value;
+    final original = widget.isOnline
+        ? widget.doctor.priceForOnline
+        : widget.doctor.price;
+
+    if (applied != null) {
+      return Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: _green.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _green.withValues(alpha: 0.35)),
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.local_offer_outlined,
-              color: AppColors.primary,
-              size: 20,
+            const Icon(Icons.check_circle_rounded, color: _green, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                applied.code,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.5,
+                  color: _green,
+                ),
+              ),
             ),
-            SizedBox(width: 8),
-            Text(
-              askText,
-              style: TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w600,
+            IconButton(
+              onPressed: () => discountController.removeDiscountCode(),
+              icon: const Icon(Icons.close_rounded, size: 20),
+              color: AppColors.red,
+            ),
+          ],
+        ),
+      );
+    }
 
-                decoration: TextDecoration.underline,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () =>
+          DiscountInputWidget.show(context, doctorId: widget.doctor.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: accent.withValues(alpha: 0.30)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.local_offer_rounded, color: accent, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _tr(
+                  context,
+                  'هل لديك كوبون خصم؟',
+                  'Do you have a discount coupon?',
+                  'יש לך קופון הנחה?',
+                ),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+            ),
+            Icon(
+              Directionality.of(context) == TextDirection.rtl
+                  ? Icons.arrow_back_ios_new_rounded
+                  : Icons.arrow_forward_ios_rounded,
+              textDirection: TextDirection.ltr,
+              size: 14,
+              color: accent,
+            ),
+          ],
+        ),
+      ),
+    ),
+    const SizedBox(height: 10),
+    WelcomeDiscountToggleCard(
+      serviceType: _welcomeServiceType,
+      bookingPrice: original,
+      isApplied: _useWelcomeDiscount,
+      onToggle: (v) => setState(() => _useWelcomeDiscount = v),
+    ),
+  ],
+);
+}
+
+  // ===========================================================================
+  // Patient
+  // ===========================================================================
+
+  Widget _patientCard() {
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
+
+    return Obx(() {
+      final globalAuth = Get.find<GlobalAuthController>();
+      final userData = globalAuth.currentUserData.value;
+      final currentUser = FirebaseAuth.instance.currentUser;
+
+      String name = l10n.guestPatient;
+      String phone = l10n.notLinked;
+
+      if (userData != null) {
+        name = NameUtils.fromUserMap(
+          userData,
+          fallback: currentUser?.displayName ?? l10n.guestPatient,
+        );
+        if (userData['phone'] != null && userData['phone'] is Map) {
+          phone = userData['phone']['full'] ??
+              userData['phone']['number'] ??
+              l10n.notLinked;
+        } else if (userData['phoneNumber'] != null) {
+          phone = userData['phoneNumber'].toString();
+        }
+      } else if (currentUser != null) {
+        name = currentUser.displayName ?? l10n.guestPatient;
+        phone = currentUser.phoneNumber ?? l10n.notLinked;
+      }
+
+      final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
+
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: AppColors.borderOf(context)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [accent, accent.withValues(alpha: 0.6)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Text(
+                initial.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.phone_rounded,
+                        size: 14,
+                        color: AppColors.textSecondaryOf(context),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          phone,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -481,304 +772,275 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
     });
   }
 
-  Widget _patientCard() {
-    return Obx(() {
+  // ===========================================================================
+  // Bottom bar
+  // ===========================================================================
+
+  Widget _bottomBar() {
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppColors.borderOf(context))),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 20,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+          child: Row(
+            children: [
+              Obx(() {
+                final currency =
+                    Get.find<AppConstantsController>().currencySymbol.value;
+                final p = _price();
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      l10n.totalPayment,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondaryOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_formatNum(p.finalAmount)} $currency',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: accent,
+                      ),
+                    ),
+                  ],
+                );
+              }),
+              const SizedBox(width: 16),
+              Expanded(
+                child: SizedBox(
+                  height: 54,
+                  child: CommonButton(
+                    type: CommonButtonType.primary,
+                    backgroundColor: AppColors.primary,
+                    borderRadius: BorderRadius.circular(18),
+                    isLoading: _isBooking,
+                    onPressed: _confirm,
+                    icon: Icons.check_circle_outline_rounded,
+                    iconSize: 18,
+                    text: l10n.confirm,
+                    textStyle: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // Booking logic (unchanged behaviour)
+  // ===========================================================================
+
+  Future<void> _confirm() async {
+    final l10n = AppLocalizations.of(context)!;
+    setState(() => _isBooking = true);
+    try {
+      final controller = Get.find<AppointmentBookingController>(
+        tag: widget.controllerTag,
+      );
+
+      controller.selectedDate.value = widget.selectedDate;
+      controller.selectedTime.value = widget.selectedTime;
+
+      if (widget.selectedTime.trim().isEmpty) {
+        CommonSnackbar.showError(
+          title: l10n.error,
+          message: l10n.timeIsNotAvailable,
+        );
+        return;
+      }
+
       final globalAuth = Get.find<GlobalAuthController>();
       final userData = globalAuth.currentUserData.value;
       final currentUser = FirebaseAuth.instance.currentUser;
 
-      String name = AppLocalizations.of(context)!.guestPatient;
-      String phone = AppLocalizations.of(context)!.notLinked;
+      String name = l10n.guestPatient;
+      String countryCode = "";
+      String number = l10n.notLinked;
 
       if (userData != null) {
-        name =
-            userData['name'] ??
-            userData['first_name'] ??
-            currentUser?.displayName ??
-            AppLocalizations.of(context)!.guestPatient;
+        name = NameUtils.fromUserMap(
+          userData,
+          fallback: currentUser?.displayName ?? l10n.guestPatient,
+        );
         if (userData['phone'] != null && userData['phone'] is Map) {
-          phone =
-              userData['phone']['full'] ??
-              userData['phone']['number'] ??
-              AppLocalizations.of(context)!.notLinked;
+          countryCode = userData['phone']['countryCode']?.toString() ?? "";
+          number = userData['phone']['number']?.toString() ?? l10n.notLinked;
         } else if (userData['phoneNumber'] != null) {
-          phone = userData['phoneNumber'].toString();
+          number = userData['phoneNumber'].toString();
         }
       } else if (currentUser != null) {
-        name =
-            currentUser.displayName ??
-            AppLocalizations.of(context)!.guestPatient;
-        phone =
-            currentUser.phoneNumber ?? AppLocalizations.of(context)!.notLinked;
+        name = currentUser.displayName ?? l10n.guestPatient;
+        number = currentUser.phoneNumber ?? l10n.notLinked;
       }
 
-      return _card(
-        child: Column(
-          children: [
-            _InfoRow(AppLocalizations.of(context)!.name, name),
-            SizedBox(height: 10),
-            _InfoRow(AppLocalizations.of(context)!.phone, phone),
-          ],
-        ),
+      final user = BookingUserInfo(
+        userId: currentUser?.uid ?? 'guest',
+        name: name,
+        countryCode: countryCode,
+        number: number,
       );
-    });
-  }
 
-  Widget _bottomBar(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: SafeArea(
-        child: SizedBox(
-          height: 52,
-          child: CommonButton(
-            type: CommonButtonType.primary,
-            backgroundColor: AppColors.primary,
-            borderRadius: BorderRadius.circular(14),
-            isLoading: _isBooking,
-            onPressed: () async {
-                    setState(() => _isBooking = true);
-                    try {
-                      final controller = Get.find<AppointmentBookingController>(
-                        tag: widget.controllerTag,
-                      );
+      Map<String, dynamic>? discountData;
+      final code = discountController.currentValidCode.value;
+      final type = discountController.discountTypes.firstWhereOrNull(
+        (t) => t.id == code?.discountTypeId,
+      );
+      final price = _price();
 
-                      // ✅ لو UI عدّل التاريخ/الوقت (احتياطي)
-                      controller.selectedDate.value = widget.selectedDate;
-                      controller.selectedTime.value = widget.selectedTime;
+      if (code != null && type != null) {
+        discountData = {
+          "code_id": code.id,
+          "code": code.code,
+          "type": type.calculationMethod,
+          "discount_value": price.discount,
+          "original_amount": price.original,
+          if (code.doctorId != null) "doctor_id": code.doctorId,
+          if (code.doctorName != null) "doctor_name": code.doctorName,
+        };
+      } else if (_useWelcomeDiscount &&
+          price.discount > 0 &&
+          Get.isRegistered<WelcomeDiscountController>()) {
+        discountData = {
+          "code_id": "welcome_discount",
+          "code": "WELCOME_DISCOUNT",
+          "type": "welcome",
+          "discount_value": price.discount,
+          "original_amount": price.original,
+        };
+      }
 
-                      // ✅ لازم الوقت يبقى موجود
-                      if (widget.selectedTime.trim().isEmpty) {
-                        CommonSnackbar.showError(title: AppLocalizations.of(context)!.error, message: AppLocalizations.of(context)!.timeIsNotAvailable);
-                        return;
-                      }
+      final res = await controller.confirmBooking(
+        user: user,
+        durationMinutes: 30,
+        clinicName: "O2 Clinic - Main Branch",
+        floor: "4",
+        room: "",
+        paymentStatus: "pending",
+        paymentMethod: "cash",
+        currency: Get.find<AppConstantsController>().currencyName.value,
+        amountOverride: price.finalAmount,
+        appVersion: "8.8",
+        discountData: discountData,
+        isOnline: widget.isOnline,
+      );
 
-                      // ✅ User info
-                      final globalAuth = Get.find<GlobalAuthController>();
-                      final userData = globalAuth.currentUserData.value;
-                      final currentUser = FirebaseAuth.instance.currentUser;
+      if (!res.success) {
+        debugPrint(
+          "❌ [ConfirmBookingScreen] Booking unsuccessful: ${res.message}",
+        );
 
-                      String name = AppLocalizations.of(context)!.guestPatient;
-                      String countryCode = "";
-                      String number = AppLocalizations.of(context)!.notLinked;
+        String userMessage = res.message;
+        if (userMessage.toLowerCase().contains("failed:") ||
+            userMessage.toLowerCase().contains("error") ||
+            userMessage.toLowerCase().contains("exception")) {
+          userMessage = l10n.couldNotCompleteYourBooking;
+        }
 
-                      if (userData != null) {
-                        name =
-                            userData['name'] ??
-                            userData['first_name'] ??
-                            currentUser?.displayName ??
-                            AppLocalizations.of(context)!.guestPatient;
-                        if (userData['phone'] != null &&
-                            userData['phone'] is Map) {
-                          countryCode =
-                              userData['phone']['countryCode']?.toString() ??
-                              "";
-                          number =
-                              userData['phone']['number']?.toString() ??
-                              AppLocalizations.of(context)!.notLinked;
-                        } else if (userData['phoneNumber'] != null) {
-                          number = userData['phoneNumber'].toString();
-                        }
-                      } else if (currentUser != null) {
-                        name =
-                            currentUser.displayName ??
-                            AppLocalizations.of(context)!.guestPatient;
-                        number =
-                            currentUser.phoneNumber ??
-                            AppLocalizations.of(context)!.notLinked;
-                      }
+        CommonSnackbar.showError(
+          title: l10n.bookingFailed,
+          message: userMessage,
+        );
+        return;
+      }
 
-                      final user = BookingUserInfo(
-                        userId: currentUser?.uid ?? 'guest',
-                        name: name,
-                        countryCode: countryCode,
-                        number: number,
-                      );
+      final bookingId = res.bookingId ?? '';
+      // Welcome discount redemption and patient/doctor notifications are now
+      // executed atomically / post-commit inside createBookingAtomic on the backend.
 
-                      // Calculate discount data to save
-                      Map<String, dynamic>? discountData;
-                      final code = discountController.currentValidCode.value;
-                      final type = discountController.discountTypes
-                          .firstWhereOrNull(
-                            (t) => t.id == code?.discountTypeId,
-                          );
-                      final originalPrice = widget.isOnline
-                          ? widget.doctor.priceForOnline
-                          : widget.doctor.price;
-                      num finalAmount = originalPrice;
-                      num discountAmount = 0;
-
-                      if (code != null && type != null) {
-                        if (type.calculationMethod == 'percentage') {
-                          discountAmount = (originalPrice * (code.value / 100));
-                          if (code.maximumDiscountAmount != null &&
-                              discountAmount > code.maximumDiscountAmount!) {
-                            discountAmount = code.maximumDiscountAmount!;
-                          }
-                          finalAmount = originalPrice - discountAmount;
-                        } else if (type.calculationMethod == 'fixed') {
-                          discountAmount = code.value;
-                          finalAmount = originalPrice - discountAmount;
-                        } else if (type.calculationMethod == 'free') {
-                          discountAmount = originalPrice;
-                          finalAmount = 0;
-                        }
-                        if (finalAmount < 0) finalAmount = 0;
-
-                        discountData = {
-                          "code_id": code.id,
-                          "code": code.code,
-                          "type": type.calculationMethod,
-                          "discount_value": discountAmount,
-                          "original_amount": originalPrice,
-                          if (code.doctorId != null) "doctor_id": code.doctorId,
-                          if (code.doctorName != null) "doctor_name": code.doctorName,
-                        };
-                      }
-
-                      // ✅ Firestore Transaction booking
-                      final res = await controller.confirmBooking(
-                        user: user,
-                        durationMinutes: 30,
-                        clinicName: "O2 Clinic - Main Branch",
-                        floor: "4",
-                        room: "",
-                        paymentStatus: "pending",
-                        paymentMethod: "cash",
-                        currency: Get.find<AppConstantsController>()
-                            .currencyName
-                            .value,
-                        amountOverride: finalAmount,
-                        appVersion: "8.8",
-                        discountData: discountData,
-                        isOnline: widget.isOnline,
-                      );
-
-                      if (!res.success) {
-                        debugPrint(
-                          "❌ [ConfirmBookingScreen] Booking unsuccessful: ${res.message}",
-                        );
-
-                        String userMessage = res.message;
-                        if (userMessage.toLowerCase().contains("failed:") ||
-                            userMessage.toLowerCase().contains("error") ||
-                            userMessage.toLowerCase().contains("exception")) {
-                          userMessage = AppLocalizations.of(
-                            context,
-                          )!.couldNotCompleteYourBooking;
-                        }
-
-                        CommonSnackbar.showError(title: AppLocalizations.of(context)!.bookingFailed, message: userMessage);
-                        return;
-                      }
-
-                      final bookingId = res.bookingId ?? '';
-
-                      if (widget.isOnline) {
-                        // Send notifications for online booking
-                        try {
-                          await FirebaseFirestore.instance
-                              .collection('notifications')
-                              .add({
-                                'userId': currentUser?.uid ?? 'guest',
-                                'title': 'Online Booking Request',
-                                'body':
-                                    'Your online consultation request has been sent to the doctor and is pending confirmation.',
-                                'createdAt': FieldValue.serverTimestamp(),
-                                'type': 'booking',
-                                'data': {'bookingId': bookingId},
-                              });
-
-                          final doctorDoc = await FirebaseFirestore.instance
-                              .collection('Doctors')
-                              .doc(widget.doctor.id)
-                              .get();
-                          final doctorAuthUid =
-                              doctorDoc.data()?['auth_uid'] as String?;
-
-                          if (doctorAuthUid != null &&
-                              doctorAuthUid.isNotEmpty) {
-                            await FirebaseFirestore.instance
-                                .collection('notifications')
-                                .add({
-                                  'userId': doctorAuthUid,
-                                  'title': 'New Online Booking Request',
-                                  'body':
-                                      'You have a new online consultation request from ${user.name} at ${widget.selectedTime} on ${BookingsFirestoreService.formatDate(widget.selectedDate)}.',
-                                  'createdAt': FieldValue.serverTimestamp(),
-                                  'type': 'booking',
-                                  'data': {'bookingId': bookingId},
-                                });
-                          }
-                        } catch (e) {
-                          debugPrint('Error sending notifications: $e');
-                        }
-                      }
-
-                      Get.to(
-                        () => BookingSuccessScreen(
-                          doctor: widget.doctor,
-                          selectedDate: widget.selectedDate,
-                          selectedTime: widget.selectedTime,
-                          bookingId: bookingId,
-                          isOnline: widget.isOnline,
-                        ),
-                        transition: Transition.rightToLeftWithFade,
-                        duration: const Duration(milliseconds: 350),
-                      );
-                    } catch (e, st) {
-                      debugPrint("❌ [ConfirmBookingScreen] Error: $e");
-                      debugPrint("❌ [ConfirmBookingScreen] StackTrace: $st");
-                      CommonSnackbar.showError(title: AppLocalizations.of(context)!.bookingFailed, message: AppLocalizations.of(context)!.anUnexpectedErrorOccurred);
-                    } finally {
-                      if (mounted) setState(() => _isBooking = false);
-                    }
-                  },
-            text: AppLocalizations.of(context)!.confirm,
-            textStyle: TextStyle(
-              color: Theme.of(context).cardColor,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+      O2Nav.to(
+        () => BookingSuccessScreen(
+          doctor: widget.doctor,
+          selectedDate: widget.selectedDate,
+          selectedTime: widget.selectedTime,
+          bookingId: bookingId,
+          isOnline: widget.isOnline,
         ),
-      ),
-    );
+        type: O2TransitionType.fadeScale,
+      );
+    } catch (e, st) {
+      debugPrint("❌ [ConfirmBookingScreen] Error: $e");
+      debugPrint("❌ [ConfirmBookingScreen] StackTrace: $st");
+      CommonSnackbar.showError(
+        title: l10n.bookingFailed,
+        message: l10n.anUnexpectedErrorOccurred,
+      );
+    } finally {
+      if (mounted) setState(() => _isBooking = false);
+    }
   }
+}
 
-  Widget _card({required Widget child}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-      ),
-      child: child,
+/// Dashed "ticket" divider.
+class _Dashed extends StatelessWidget {
+  final Color color;
+  const _Dashed({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        const dash = 6.0;
+        const gap = 5.0;
+        final count = (c.maxWidth / (dash + gap)).floor();
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(
+            count,
+            (_) => Container(width: dash, height: 1.5, color: color),
+          ),
+        );
+      },
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  final String title;
-  final String value;
+/// Fade + slide-up entrance.
+class _Reveal extends StatelessWidget {
+  final int delayMs;
+  final Widget child;
 
-  const _InfoRow(this.title, this.value);
+  const _Reveal({required this.delayMs, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(title, style: TextStyle(color: AppColors.grey)),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-
-            color: Theme.of(context).textTheme.bodyLarge?.color,
-          ),
-        ),
-      ],
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 420 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(0, 22 * (1 - v)), child: child),
+      ),
+      child: child,
     );
   }
 }

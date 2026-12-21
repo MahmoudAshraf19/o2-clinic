@@ -1,6 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:o2_clinic/common/widgets/common_dialogs.dart';
+import 'package:o2_clinic/core/auth/auth_access_service.dart';
 import 'package:get/get.dart';
 import 'package:o2_clinic/core/theme/app_colors.dart';
 import 'package:o2_clinic/core/theme/app_text_styles.dart';
@@ -17,6 +18,10 @@ class BookingHelper {
     BuildContext context,
     dynamic doctor,
   ) async {
+    if (!await AuthAccessService.instance.requireAuthentication(context)) {
+      return;
+    }
+
     Get.dialog(
       const Center(child: CommonLoadingIndicator()),
       barrierDismissible: false,

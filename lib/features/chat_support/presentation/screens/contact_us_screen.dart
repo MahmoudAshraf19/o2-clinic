@@ -1,6 +1,7 @@
 import 'package:o2_clinic/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/core/motion/app_transitions.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/o2_page_header.dart';
@@ -49,15 +50,16 @@ class ContactUsScreen extends StatelessWidget {
                 if (index == 1) {
                   return SupportChatTile(
                     lastMessage:
-                        summary?.lastMessage ??
-                        AppLocalizations.of(context)!.tapToStartChat,
-                    lastMessageTime: summary?.lastMessageAt == null
-                        ? '--:--'
-                        : formatTime(summary!.lastMessageAt!),
+                        summary?.displayLastMessage ?? '__TAP_TO_START__',
+                    lastMessageTime: formatChatListTime(
+                      context,
+                      summary?.lastMessageAt,
+                    ),
+                    unreadCount: summary?.unreadCount ?? 0,
                     onTap: () {
-                      Get.to(
+                      O2Nav.to(
                         () => const ChatRoomScreen(),
-                        transition: Transition.rightToLeft,
+                        type: O2TransitionType.sharedAxisVertical,
                       );
                     },
                   );
@@ -66,10 +68,14 @@ class ContactUsScreen extends StatelessWidget {
                 final room = controller.doctorChatRooms[index - 2];
                 return SupportChatTile(
                   title: room.doctorName,
-                  avatar: NetworkImage(room.doctorProfileImage),
+                  avatarUrl: room.doctorProfileImage,
                   showOnlineIndicator: false,
                   lastMessage: room.displayLastMessage,
-                  lastMessageTime: formatTime(room.updatedAt),
+                  lastMessageTime: formatChatListTime(
+                    context,
+                    room.lastMessageAt,
+                  ),
+                  unreadCount: room.unreadByPatient,
                   onTap: () {
                     final dummyDoctor = DoctorModel(
                       id: room.doctorId,

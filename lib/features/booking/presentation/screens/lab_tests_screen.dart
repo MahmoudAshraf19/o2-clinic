@@ -3,7 +3,7 @@ import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/widgets/o2_page_header.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../chat_support/presentation/screens/chat_room_screen.dart';
 import '../../../contact_us/presentation/screens/our_location_screen.dart';
@@ -15,58 +15,11 @@ class LabTestsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopSection(context),
-            Expanded(child: _buildContent(context)),
-          ],
-        ),
+      appBar: O2PageAppBar(
+        title: AppLocalizations.of(context)!.labTestsScreenTitle,
       ),
-    );
-  }
-
-  Widget _buildTopSection(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalizations.of(context)!.labTestsScreenTitle,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                    fontFamily: AppFonts.dancingScript,
-                    height: 1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      body: SafeArea(
+        child: _buildContent(context),
       ),
     );
   }

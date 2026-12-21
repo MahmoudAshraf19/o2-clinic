@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
 import '../../../../core/constants/app_firestore.dart';
+import '../../../../core/errors/error_ui.dart';
 import '../../data/models/doctor_chat_model.dart';
 import '../../data/services/doctor_chat_service.dart';
 
@@ -61,10 +62,20 @@ class DoctorChatsListController extends GetxController {
   void _bootstrap(String doctorId) {
     isLoading.value = true;
     _roomsSub?.cancel();
-    _roomsSub = service.watchDoctorChatRooms(doctorId).listen((rooms) {
-      chatRooms.assignAll(rooms);
-      isLoading.value = false;
-    });
+    _roomsSub = service.watchDoctorChatRooms(doctorId).listen(
+      (rooms) {
+        chatRooms.assignAll(rooms);
+        isLoading.value = false;
+      },
+      onError: (Object error, StackTrace stack) {
+        isLoading.value = false;
+        ErrorPresenter.showSnackbar(
+          error,
+          feature: 'doctor_chat',
+          operation: 'watch_rooms',
+        );
+      },
+    );
   }
 
   @override

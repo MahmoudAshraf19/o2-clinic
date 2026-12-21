@@ -7,6 +7,8 @@ import 'package:o2_clinic/core/theme/app_tokens.dart';
 import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
 
 import '../../../common/controllers/global_auth_controller.dart';
+import '../../../core/utils/name_utils.dart';
+import '../../../features/dashboard/presentation/tour/dashboard_tour_targets.dart';
 import '../../../features/notifications/presentation/controllers/notifications_controller.dart';
 import '../../../features/notifications/presentation/widgets/notification_dropdown_widget.dart';
 import '../../../l10n/app_localizations.dart';
@@ -29,9 +31,15 @@ class O2AppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return Obx(() {
       final user = globalAuth.currentUserData.value;
-      final name = user?['name'] ?? 'Guest';
+      final firebaseUser = FirebaseAuth.instance.currentUser;
+      final isGuest = firebaseUser == null || firebaseUser.isAnonymous;
+      final extractedFirstName = NameUtils.partsFromUserMap(user).firstName;
+      final firstName = extractedFirstName.isNotEmpty
+          ? extractedFirstName
+          : NameUtils.splitFullName(firebaseUser?.displayName).firstName;
+      final isolatedFirstName =
+          firstName.isNotEmpty ? '\u2068$firstName\u2069' : '';
       final image = user?['image'];
-      final isGuest = FirebaseAuth.instance.currentUser == null;
 
       return Container(
         width: double.infinity,
@@ -118,9 +126,10 @@ class O2AppBar extends StatelessWidget implements PreferredSizeWidget {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      isGuest
+                                      isGuest || isolatedFirstName.isEmpty
                                           ? l10n.helloGuest
-                                          : l10n.hiName(name),
+                                          : l10n.hiName(isolatedFirstName),
+                                      textDirection: Directionality.of(context),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -184,6 +193,7 @@ class O2AppBar extends StatelessWidget implements PreferredSizeWidget {
                       clipBehavior: Clip.none,
                       children: [
                         Container(
+                          key: DashboardTourTargets.of(context).notificationsKey,
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(

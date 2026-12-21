@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'clinical_booking_controller.dart';
 import 'package:o2_clinic/features/booking/data/services/fs_bookings_firestore_service.dart';
+import 'package:o2_clinic/features/booking/data/services/slot_capacity_watcher.dart';
 
 import '../../../../common/controllers/app_constants_controller.dart';
 import '../../../services/data/models/cosmetic_category_model.dart';
@@ -16,8 +17,17 @@ class CosmeticAppointmentBookingController extends GetxController {
 
   final availableDates = <DateTime>[].obs;
   final availableTimes = <String>[].obs;
+  final fullTimes = <String>{}.obs;
 
   final isSubmitting = false.obs;
+  final SlotCapacityWatcher _slotWatcher = SlotCapacityWatcher();
+
+  String get _slotType {
+    final idLower = service.id.toLowerCase();
+    return (idLower == 'sleep_study' || idLower == 'pulmonary_function')
+        ? 'direct'
+        : 'cosmetic';
+  }
 
   @override
   void onInit() {
@@ -79,10 +89,34 @@ class CosmeticAppointmentBookingController extends GetxController {
     // We will generate 30 min slots based on the timeRange string
     final slots = _generateSlotsFromRange(timeRange.toString(), date);
     availableTimes.assignAll(slots);
+    fullTimes.clear();
+
+    _slotWatcher.watch(
+      type: _slotType,
+      resourceId: service.id,
+      dateKey: BookingsFirestoreService.formatDate(date),
+      slots: slots,
+      fallbackMaxCapacity: 1,
+      onChanged: (full) {
+        fullTimes
+          ..clear()
+          ..addAll(full);
+        if (selectedTime.value.isNotEmpty && full.contains(selectedTime.value)) {
+          selectedTime.value = '';
+        }
+      },
+    );
   }
 
   void selectTime(String time) {
+    if (fullTimes.contains(time)) return;
     selectedTime.value = time;
+  }
+
+  @override
+  void onClose() {
+    _slotWatcher.dispose();
+    super.onClose();
   }
 
   List<String> _generateSlotsFromRange(String range, DateTime selectedDate) {

@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/routes/app_routes.dart';
+import 'package:o2_clinic/common/controllers/global_auth_controller.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../controllers/doctor_profile_controller.dart';
 import 'doctor_edit_profile_screen.dart';
@@ -107,7 +108,7 @@ class DoctorProfileScreen extends GetView<DoctorProfileController> {
                     const SizedBox(height: 8),
                     // Avatar with Badge
                     Stack(
-                      alignment: Alignment.bottomRight,
+                      alignment: AlignmentDirectional.bottomEnd,
                       children: [
                         CommonAvatar(
                           size: 120,
@@ -123,7 +124,7 @@ class DoctorProfileScreen extends GetView<DoctorProfileController> {
                           ],
                         ),
                         Container(
-                          margin: const EdgeInsets.only(right: 4, bottom: 4),
+                          margin: const EdgeInsetsDirectional.only(end: 4, bottom: 4),
                           padding: const EdgeInsets.all(4),
                           decoration: const BoxDecoration(
                             color: AppColors.primary,
@@ -385,7 +386,12 @@ class DoctorProfileScreen extends GetView<DoctorProfileController> {
                           // Logout Button
                           CommonButton(
                             onPressed: () async {
-                              await FirebaseAuth.instance.signOut();
+                              if (Get.isRegistered<GlobalAuthController>()) {
+                                await Get.find<GlobalAuthController>()
+                                    .signOutSafely();
+                              } else {
+                                await FirebaseAuth.instance.signOut();
+                              }
                               Get.offAllNamed(AppRoutes.login);
                             },
                             icon: Icons.logout,

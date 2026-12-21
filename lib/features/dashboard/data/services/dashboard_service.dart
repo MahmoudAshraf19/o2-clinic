@@ -62,13 +62,13 @@ class DashboardService {
           imagePath: 'assets/icons/svg_icons/radiology.svg',
         ),
         DashboardQuickActionModel(
-          id: 'lab',
+          id: 'cosmetic',
           title: isAr
-              ? 'تحاليل\nمخبرية'
+              ? 'التجميل'
               : isHe
-              ? 'בדיקות\nמעבדה'
-              : 'Lab\nTests',
-          imagePath: 'assets/icons/svg_icons/lab.svg',
+              ? 'קוסמטיקה'
+              : 'Cosmetics',
+          imagePath: 'assets/icons/svg_icons/cosmetic.svg',
         ),
         DashboardQuickActionModel(
           id: 'medical_device',

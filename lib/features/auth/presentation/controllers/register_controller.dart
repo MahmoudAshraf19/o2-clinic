@@ -20,12 +20,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/utils/countries.dart';
+import '../../../../core/utils/name_utils.dart';
 import '../../../profile/data/models/dashboard_profile_model.dart';
+import '../../data/services/consent_service.dart';
 import '../../data/services/user_firestore_service.dart';
 
 class RegisterController extends GetxController {
-  final name = TextEditingController();
+  final firstName = TextEditingController();
+  final lastName = TextEditingController();
   final username = TextEditingController();
+
+  String get fullName => NameUtils.combine(firstName.text, lastName.text);
   final email = TextEditingController();
   final phone = TextEditingController();
   final bio = TextEditingController();
@@ -37,6 +42,7 @@ class RegisterController extends GetxController {
   final gender = 'Male'.obs;
 
   final isLoading = false.obs;
+  final consentAccepted = false.obs;
   final errorMessage = ''.obs;
   final successMessage = ''.obs;
   final emailError = ''.obs;
@@ -112,7 +118,16 @@ class RegisterController extends GetxController {
       socialUid = (map['uid'] ?? '').toString();
       providerId = (map['providerId'] ?? '').toString();
 
-      name.text = (map['name'] ?? '').toString();
+      final incomingFirst = (map['first_name'] ?? '').toString();
+      final incomingLast = (map['last_name'] ?? '').toString();
+      if (incomingFirst.trim().isNotEmpty || incomingLast.trim().isNotEmpty) {
+        firstName.text = NameUtils.normalize(incomingFirst);
+        lastName.text = NameUtils.normalize(incomingLast);
+      } else {
+        final parts = NameUtils.splitFullName((map['name'] ?? '').toString());
+        firstName.text = parts.firstName;
+        lastName.text = parts.lastName;
+      }
       email.text = (map['email'] ?? '').toString();
       imagePath.value = (map['photoUrl'] ?? '').toString();
 
@@ -135,7 +150,15 @@ class RegisterController extends GetxController {
   }
 
   void _fillFromModel(DashboardProfileModel profile) {
-    name.text = profile.name;
+    if (profile.firstName.trim().isNotEmpty ||
+        profile.lastName.trim().isNotEmpty) {
+      firstName.text = NameUtils.normalize(profile.firstName);
+      lastName.text = NameUtils.normalize(profile.lastName);
+    } else {
+      final parts = NameUtils.splitFullName(profile.name);
+      firstName.text = parts.firstName;
+      lastName.text = parts.lastName;
+    }
     username.text = profile.username.isNotEmpty
         ? profile.username
         : profile.uid;
@@ -159,7 +182,9 @@ class RegisterController extends GetxController {
   }
 
   void _fillFromMap(Map<String, dynamic> data) {
-    name.text = (data['name'] ?? '').toString();
+    final parts = NameUtils.partsFromUserMap(data);
+    firstName.text = parts.firstName;
+    lastName.text = parts.lastName;
     username.text = (data['username'] ?? data['id'] ?? data['uid'] ?? '')
         .toString();
     email.text = (data['email'] ?? '').toString();
@@ -234,33 +259,15 @@ class RegisterController extends GetxController {
   }
 
   Future<String> _generateUniqueId({String? seed}) async {
-    final firestore = FirebaseFirestore.instance;
-
-    for (int attempt = 1; attempt <= 5; attempt++) {
-      final candidate = _baseId(seed: attempt == 1 ? seed : null);
-
-      _log('REGISTER: checking ID candidate [$attempt] -> $candidate');
-
-      final existing = await firestore
-          .collection('users')
-          .where('id', isEqualTo: candidate)
-          .limit(1)
-          .get();
-
-      if (existing.docs.isEmpty) {
-        _log('REGISTER: candidate accepted -> $candidate');
-        return candidate;
-      }
-
-      _log('REGISTER: collision detected, retrying...');
-    }
-
-    final fallback = _baseId(
-      seed: '${seed ?? ''}_${DateTime.now().millisecondsSinceEpoch}',
+    // Generate a collision-resistant O2-XXXXXX identifier locally without
+    // requiring unauthenticated Firestore reads on the Users collection.
+    final candidate = _baseId(
+      seed: seed != null && seed.isNotEmpty
+          ? '${seed}_${DateTime.now().microsecondsSinceEpoch}'
+          : null,
     );
-
-    _log('REGISTER: fallback ID used -> $fallback');
-    return fallback;
+    _log('REGISTER: generated local unique ID -> $candidate');
+    return candidate;
   }
 
   void checkPasswordMatch() {
@@ -343,15 +350,30 @@ class RegisterController extends GetxController {
     }
   }
 
+  String _localizedNameError({required bool isFirst}) {
+    final lang = Get.locale?.languageCode ?? 'en';
+    if (lang == 'ar') {
+      return isFirst ? 'يرجى إدخال الاسم الأول' : 'يرجى إدخال اسم العائلة';
+    }
+    if (lang == 'he') {
+      return isFirst ? 'אנא הזן שם פרטי' : 'אנא הזן שם משפחה';
+    }
+    return isFirst ? 'Please enter your first name' : 'Please enter your last name';
+  }
+
   bool _validate() {
     _log('REGISTER: validation started');
+
+    final cleanFirst = NameUtils.normalize(firstName.text);
+    final cleanLast = NameUtils.normalize(lastName.text);
 
     if (isEditMode) {
       if (_editingUid.trim().isEmpty) return _error('User ID is missing');
       if (Validators.validateRequired(username.text, 'Username') != null) return _error('Username is missing');
       final emailError = Validators.validateEmail(email.text);
       if (emailError != null) return _error(emailError);
-      if (Validators.validateRequired(name.text, 'Name') != null) return _error('Enter name');
+      if (cleanFirst.isEmpty) return _error(_localizedNameError(isFirst: true));
+      if (cleanLast.isEmpty) return _error(_localizedNameError(isFirst: false));
       final phoneError = Validators.validatePhone(phone.text);
       if (phoneError != null) return _error(phoneError);
       _log('REGISTER: edit validation passed');
@@ -362,7 +384,8 @@ class RegisterController extends GetxController {
     if (Validators.validateRequired(username.text, 'Username') != null) {
       return _error('Username is not ready yet');
     }
-    if (Validators.validateRequired(name.text, 'Name') != null) return _error('Enter name');
+    if (cleanFirst.isEmpty) return _error(_localizedNameError(isFirst: true));
+    if (cleanLast.isEmpty) return _error(_localizedNameError(isFirst: false));
     final phoneError = Validators.validatePhone(phone.text);
     if (phoneError != null) return _error(phoneError);
 
@@ -446,21 +469,8 @@ class RegisterController extends GetxController {
       }
 
       _log('REGISTER: create mode - starting registration process');
-
-      if (!isSocial) {
-        final emailValue = email.text.trim();
-        _log('REGISTER: checking if email exists in Firestore...');
-        final isExists = await UserFirestoreService.instance.isEmailExists(
-          emailValue,
-        );
-        if (isExists) {
-          emailError.value = 'This email is already in use by another account.';
-          isLoading.value = false;
-          _log('REGISTER ERROR: Email already exists in Firestore.');
-          _log('----------------------------------------');
-          return;
-        }
-      }
+      // Email uniqueness is enforced natively by FirebaseAuth.createUserWithEmailAndPassword
+      // (catches 'email-already-in-use' below) without unauthenticated Firestore queries.
 
       String? fcmToken;
       if (!kIsWeb) {
@@ -542,6 +552,7 @@ class RegisterController extends GetxController {
         uid: uid,
         data: userData,
       );
+      await ConsentService.instance.recordConsent(uid: uid);
 
       _log('REGISTER SUCCESS: Account/Profile created successfully.');
 
@@ -618,10 +629,16 @@ class RegisterController extends GetxController {
   }) {
     _log('REGISTER: building create payload');
 
+    final cleanFirst = NameUtils.normalize(firstName.text);
+    final cleanLast = NameUtils.normalize(lastName.text);
+    final combinedName = NameUtils.combine(cleanFirst, cleanLast);
+
     return {
       'id': generatedId.value,
       'uid': uid,
-      'name': name.text.trim(),
+      'first_name': cleanFirst,
+      'last_name': cleanLast,
+      'name': combinedName,
       'username': generatedId.value,
       'email': emailValue,
       'phone': {
@@ -634,8 +651,16 @@ class RegisterController extends GetxController {
       'image': imageUrl,
       'isBlocked': false,
       'lastVisit': {'date': '', 'type': ''},
+      'language': Get.locale?.languageCode ?? 'en',
       'settings': {
-        'language': {'slug': 'en', 'title': 'English', 'is_rtl': false},
+        'language': {
+          'slug': Get.locale?.languageCode ?? 'en',
+          'title': (Get.locale?.languageCode == 'ar')
+              ? 'العربية'
+              : (Get.locale?.languageCode == 'he' ? 'עברית' : 'English'),
+          'is_rtl': (Get.locale?.languageCode == 'ar' ||
+              Get.locale?.languageCode == 'he'),
+        },
         'notifications': {'enabled': true, 'allow_push': true},
         'appearance': {'dark_mode': false},
       },
@@ -659,8 +684,14 @@ class RegisterController extends GetxController {
   Map<String, dynamic> _buildUpdateData(String imageUrl) {
     _log('REGISTER: building update payload');
 
+    final cleanFirst = NameUtils.normalize(firstName.text);
+    final cleanLast = NameUtils.normalize(lastName.text);
+    final combinedName = NameUtils.combine(cleanFirst, cleanLast);
+
     final updateData = <String, dynamic>{
-      'name': name.text.trim(),
+      'first_name': cleanFirst,
+      'last_name': cleanLast,
+      'name': combinedName,
       'phone': {
         'country_code': countryCode.value,
         'number': phone.text.trim(),
@@ -740,7 +771,8 @@ class RegisterController extends GetxController {
 
   @override
   void onClose() {
-    name.dispose();
+    firstName.dispose();
+    lastName.dispose();
     username.dispose();
     email.dispose();
     phone.dispose();

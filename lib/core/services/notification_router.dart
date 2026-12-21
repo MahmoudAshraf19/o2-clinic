@@ -28,6 +28,7 @@ class NotificationRouter {
     try {
       switch (screen) {
         case 'chat':
+        case 'support_chat':
           debugPrint('🔔 [NotificationRouter] Navigate to chat');
           Get.to(() => const ChatRoomScreen());
           break;

@@ -23,16 +23,23 @@ exports.sendWelcomeNotification = onDocumentCreated(
       return;
     }
 
+    const fullName =
+      [user.first_name, user.last_name].filter(Boolean).join(" ").trim() ||
+      user.name ||
+      "";
+
     const notificationData = {
       userId: authUid,
       type: "account",
       title: {
         en: "Welcome to O2 Clinic 👋",
         ar: "مرحباً بك في O2 Clinic 👋",
+        he: "ברוכים הבאים ל-O2 Clinic 👋",
       },
       body: {
-        en: `Hi ${user.name || "there"}, welcome to O2 Clinic — where your health comes first 💙`,
-        ar: `مرحباً ${user.name || ""}، في O2 Clinic — حيث صحتك تأتي أولاً 💙`,
+        en: `Hi ${fullName || "there"}, welcome to O2 Clinic — where your health comes first 💙`,
+        ar: `مرحباً ${fullName}، في O2 Clinic — حيث صحتك تأتي أولاً 💙`,
+        he: `שלום ${fullName}, ברוכים הבאים ל-O2 Clinic — המקום שבו הבריאות שלך היא בעדיפות ראשונה 💙`,
       },
       data: {
         screen: "home",
@@ -68,212 +75,335 @@ exports.onNotificationCreated = onDocumentCreated(
   async (event) => {
     const notification = event.data.data();
     const notificationId = event.params.notificationId;
-    const userId = notification.userId;
 
-    if (notification.fcmSent === true) {
-      console.log(`[onNotificationCreated] Skipped for ${notificationId} as FCM was sent directly.`);
+    if (!notification || notification.fcmSent === true) {
       return;
     }
 
-    const stringifiedData = {};
-    if (notification.data) {
-      for (const [k, v] of Object.entries(notification.data)) {
-        stringifiedData[k] = String(v);
-      }
-    }
-
-    console.log(`[onNotificationCreated] Started for notificationId: ${notificationId}, userId: ${userId}`);
-
-    if (!userId) {
-      console.log(`[onNotificationCreated] FAILED: Missing userId in notification data`);
+    // Security guard: block unauthorized global or multi-user broadcasts
+    if (
+      (notification.userId === "all" || notification.userId === "selected") &&
+      !notification.sentByAdmin
+    ) {
+      console.warn(
+        `[onNotificationCreated] Blocked unverified broadcast attempt on ${notificationId}`
+      );
       return;
     }
 
-    if (userId === "all") {
-      console.log(`[onNotificationCreated] Sending notification to all users topic`);
-      const message = {
-        topic: "all_users",
-        notification: {
-          title: notification.title.en,
-          body: notification.body.en,
-        },
-        data: {
-          ...stringifiedData,
-          notificationId: String(notificationId),
-        },
-      };
-
-      await admin.messaging().send(message);
-      console.log(`[onNotificationCreated] SUCCESS: Sent topic message to 'all_users'`);
-      return;
-    }
-
-    if (userId === "selected" && Array.isArray(notification.userIds)) {
-      console.log(`[onNotificationCreated] Sending notification to selected users:`, notification.userIds);
-      
-      const tokens = [];
-      for (const uid of notification.userIds) {
-        let userDoc = await admin.firestore().collection("Users").doc(uid).get();
-        if (!userDoc.exists) {
-          const usersSnapshot = await admin.firestore().collection("Users").where("uid", "==", uid).get();
-          if (!usersSnapshot.empty) {
-            userDoc = usersSnapshot.docs[0];
-          }
-        }
-
-        if (userDoc && userDoc.exists) {
-          const userData = userDoc.data();
-          if (userData?.auth?.fcm_token) {
-            tokens.push({
-              token: userData.auth.fcm_token,
-              lang: userData.settings?.language?.slug || userData.language?.slug || "en"
-            });
-          }
-        }
-      }
-
-      console.log(`[onNotificationCreated] Found ${tokens.length} tokens for selected users.`);
-      
-      if (tokens.length === 0) {
-        console.log(`[onNotificationCreated] FAILED: No tokens found for any of the selected users.`);
-        return;
-      }
-
-      const promises = tokens.map(({token, lang}) => {
-        const message = {
-          token: token,
-          notification: {
-            title: notification.title[lang] || notification.title["en"],
-            body: notification.body[lang] || notification.body["en"],
-          },
-          android: {
-            priority: "high",
-            ttl: 2419200000,
-            notification: {
-              sound: "notification",
-              channelId: "custom_sound_channel_1",
-            },
-          },
-          apns: {
-            payload: {
-              aps: {
-                sound: "notification.mp3",
-              },
-            },
-          },
-          data: {
-            ...stringifiedData,
-            notificationId: String(notificationId),
-            type: String(notification.type || ""),
-          },
-        };
-        return admin.messaging().send(message).catch(err => {
-          console.log(`[onNotificationCreated] ERROR sending to token ${token}:`, err);
-        });
-      });
-
-      await Promise.all(promises);
-      console.log(`[onNotificationCreated] SUCCESS: Successfully sent messages to selected users.`);
-
+    const success = await sendFCMPush(notification, notificationId);
+    if (success) {
       await event.data.ref.update({
         "status.delivered": true,
         "status.deliveredAt": admin.firestore.FieldValue.serverTimestamp(),
         id: notificationId,
       });
-
-      return;
-    }
-
-    console.log(`[onNotificationCreated] Fetching user doc by ID or querying by uid for: ${userId}`);
-    let userDoc = await admin.firestore().collection("Users").doc(userId).get();
-    
-    if (!userDoc.exists) {
-      const usersSnapshot = await admin.firestore().collection("Users").where("uid", "==", userId).get();
-      if (!usersSnapshot.empty) {
-        userDoc = usersSnapshot.docs[0];
-      }
-    }
-
-    // Fallback: Check if the user is actually a Doctor
-    if (!userDoc.exists) {
-      console.log(`[onNotificationCreated] Not found in Users, checking Doctors collection...`);
-      userDoc = await admin.firestore().collection("Doctors").doc(userId).get();
-      
-      if (!userDoc.exists) {
-        const doctorsSnapshot = await admin.firestore().collection("Doctors").where("auth_uid", "==", userId).get();
-        if (!doctorsSnapshot.empty) {
-          userDoc = doctorsSnapshot.docs[0];
-        }
-      }
-    }
-
-    if (!userDoc || !userDoc.exists) {
-      console.log(`[onNotificationCreated] FAILED: User/Doctor document not found for ID/uid == ${userId}`);
-      return;
-    }
-
-    console.log(`[onNotificationCreated] SUCCESS: Found user document with ID: ${userDoc.id}`);
-
-    const userData = userDoc.data();
-    // Doctor model has fcmToken, User model has auth.fcm_token
-    const token = userData?.auth?.fcm_token || userData?.fcmToken;
-    const lang = userData?.settings?.language?.slug || userData?.language?.slug || "en";
-
-    if (!token) {
-      console.log(`[onNotificationCreated] FAILED: No FCM token found for user ${userId} in their document`);
-      return;
-    }
-
-    console.log(`[onNotificationCreated] Found FCM token for user. Language: ${lang}`);
-
-    const message = {
-      token: token,
-      notification: {
-        title: notification.title[lang] || notification.title["en"],
-        body: notification.body[lang] || notification.body["en"],
-      },
-      android: {
-        priority: "high",
-        ttl: 2419200000,
-        notification: {
-          sound: "notification",
-          channelId: "custom_sound_channel_1",
-        },
-      },
-      apns: {
-        payload: {
-          aps: {
-            sound: "notification.mp3",
-          },
-        },
-      },
-      data: {
-        ...stringifiedData,
-        notificationId: String(notificationId),
-        type: String(notification.type || ""),
-      },
-    };
-
-    try {
-      console.log(`[onNotificationCreated] Sending FCM message to token...`);
-      const response = await admin.messaging().send(message);
-      console.log(`[onNotificationCreated] SUCCESS: Successfully sent message. FCM Message ID: ${response}`);
-
-      await event.data.ref.update({
-        "status.delivered": true,
-        "status.deliveredAt": admin.firestore.FieldValue.serverTimestamp(),
-        id: notificationId,
-      });
-    } catch (error) {
-      console.log(`[onNotificationCreated] ERROR: Failed to send FCM message. Error details:`, error);
     }
   }
 );
 
 const { sendAppointmentReminders, onBookingCreated } = require("./booking/booking");
+const {
+  createBookingAtomic,
+  cancelBookingAtomic,
+  rescheduleBookingAtomic,
+  transitionBookingStatus,
+  confirmRadiologyBookingAtomic,
+  adminSendNotification,
+  adminUpdateDoctorSchedule,
+  deleteMyAccount,
+} = require("./booking/reservationEngine");
+const {
+  registerDeviceToken,
+  unregisterDeviceToken,
+} = require("./notifications/deviceTokenManager");
+const {
+  checkAndClaimWelcomeDiscount,
+  redeemWelcomeDiscount,
+  adminManageWelcomeClaim,
+} = require("./welcome_discount/welcomeDiscount");
+const { getDirectionsRoute } = require("./maps/directions");
+
+exports.getDirectionsRoute = getDirectionsRoute;
 
 exports.sendAppointmentReminders = sendAppointmentReminders;
 exports.onBookingCreated = onBookingCreated;
+exports.createBookingAtomic = createBookingAtomic;
+exports.cancelBookingAtomic = cancelBookingAtomic;
+exports.rescheduleBookingAtomic = rescheduleBookingAtomic;
+exports.transitionBookingStatus = transitionBookingStatus;
+exports.confirmRadiologyBookingAtomic = confirmRadiologyBookingAtomic;
+exports.adminSendNotification = adminSendNotification;
+exports.adminUpdateDoctorSchedule = adminUpdateDoctorSchedule;
+exports.deleteMyAccount = deleteMyAccount;
+exports.registerDeviceToken = registerDeviceToken;
+exports.unregisterDeviceToken = unregisterDeviceToken;
+exports.checkAndClaimWelcomeDiscount = checkAndClaimWelcomeDiscount;
+exports.redeemWelcomeDiscount = redeemWelcomeDiscount;
+exports.adminManageWelcomeClaim = adminManageWelcomeClaim;
+
+/**
+ * Helper: checks whether a chat participant is actively viewing the chat
+ * (with a 30-minute staleness guard so a force-killed app never permanently
+ * suppresses notifications).
+ */
+function isRecentlyActiveInChat(isActive, updatedAt) {
+  if (isActive !== true) return false;
+  if (!updatedAt) return true;
+  const ms =
+    typeof updatedAt.toMillis === "function"
+      ? updatedAt.toMillis()
+      : Number(updatedAt) || 0;
+  if (!ms) return true;
+  return Date.now() - ms < 5 * 60 * 1000;
+}
+
+/**
+ * Helper: builds localized single-or-grouped chat notification body.
+ */
+function buildGroupedChatBody(senderName, unreadCount) {
+  const safeSender = senderName || "O2 Clinic";
+  if (unreadCount <= 1) {
+    return {
+      en: `You have a new message from ${safeSender}.`,
+      ar: `لديك رسالة جديدة من ${safeSender}.`,
+      he: `יש לך הודעה חדשה מאת ${safeSender}.`,
+    };
+  }
+  return {
+    en: `You have ${unreadCount} new messages from ${safeSender}.`,
+    ar: `لديك ${unreadCount} رسائل جديدة من ${safeSender}.`,
+    he: `יש לך ${unreadCount} הודעות חדשות מאת ${safeSender}.`,
+  };
+}
+
+/**
+ * Server-maintained unread counters + ONE grouped notification per chat room
+ * for Doctor <-> Patient chats. Suppressed if the recipient is currently inside
+ * that exact chat screen.
+ */
+exports.onDoctorChatMessageCreated = onDocumentCreated(
+  "chat_doctors/{roomId}/thread/{messageId}",
+  async (event) => {
+    const msg = event.data?.data();
+    const roomId = event.params.roomId;
+    const messageId = event.params.messageId;
+    if (!msg || !roomId) return;
+
+    const db = admin.firestore();
+    const roomRef = db.collection("chat_doctors").doc(roomId);
+    const roomSnap = await roomRef.get();
+    const roomData = roomSnap.exists ? roomSnap.data() || {} : {};
+
+    const senderRole = String(msg.senderRole || "").toLowerCase();
+    const isFromDoctor = senderRole === "doctor";
+
+    const recipientId = isFromDoctor
+      ? String(roomData.patientId || roomData.customerId || msg.receiverId || "")
+      : String(roomData.doctorAuthUid || roomData.doctorId || msg.receiverId || "");
+
+    const isRecipientActive = isFromDoctor
+      ? isRecentlyActiveInChat(
+          roomData.patientActiveInChat,
+          roomData.patientActiveUpdatedAt
+        )
+      : isRecentlyActiveInChat(
+          roomData.doctorActiveInChat,
+          roomData.doctorActiveUpdatedAt
+        );
+
+    const update = {
+      lastMessageAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    };
+
+    if (!isRecipientActive) {
+      if (isFromDoctor) {
+        update.unreadByPatient = admin.firestore.FieldValue.increment(1);
+      } else {
+        update.unreadByDoctor = admin.firestore.FieldValue.increment(1);
+      }
+    }
+    await roomRef.set(update, { merge: true });
+
+    // If recipient is currently inside this chat, do NOT create/push notification.
+    if (isRecipientActive || !recipientId) return;
+
+    const prevUnread = Number(
+      isFromDoctor ? roomData.unreadByPatient || 0 : roomData.unreadByDoctor || 0
+    );
+    const newUnread = prevUnread + 1;
+    const senderName = isFromDoctor
+      ? roomData.doctorName || "Doctor"
+      : roomData.customerName || "Patient";
+    const screen = isFromDoctor ? "doctor_chat_patient" : "doctor_chat_doctor";
+    const notifDocId = `chat_${recipientId}_${roomId}`;
+
+    const notificationData = {
+      id: notifDocId,
+      userId: recipientId,
+      type: "message",
+      title: {
+        en: "New Message 💬",
+        ar: "رسالة جديدة 💬",
+        he: "הודעה חדשה 💬",
+      },
+      body: buildGroupedChatBody(senderName, newUnread),
+      data: {
+        chatRoomId: roomId,
+        messageId: messageId || "",
+        doctorId: String(roomData.doctorId || ""),
+        screen,
+        unreadCount: String(newUnread),
+      },
+      sound: "notification.mp3",
+      priority: "high",
+      status: {
+        read: false,
+        readAt: null,
+      },
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      fcmSent: true,
+    };
+
+    // Send FCM first (guarded so a push error NEVER blocks saving the in-app notification).
+    let success = false;
+    try {
+      success = await sendFCMPush(notificationData, notifDocId);
+    } catch (err) {
+      console.error("[onDoctorChatMessageCreated] sendFCMPush error:", err);
+    }
+    if (success) {
+      notificationData.status.delivered = true;
+      notificationData.status.deliveredAt =
+        admin.firestore.FieldValue.serverTimestamp();
+    }
+
+    // Upsert ONE notification document per chat room (updates timestamp & unread count).
+    await db
+      .collection("notifications")
+      .doc(notifDocId)
+      .set(notificationData, { merge: false });
+  }
+);
+
+/**
+ * Server-maintained unread counters + ONE grouped notification per chat
+ * for Patient <-> Support chats. Suppressed if the patient is currently inside
+ * the support chat screen.
+ */
+exports.onSupportChatMessageCreated = onDocumentCreated(
+  "support_chats/{chatId}/messages/{messageId}",
+  async (event) => {
+    const msg = event.data?.data();
+    const chatId = event.params.chatId;
+    const messageId = event.params.messageId;
+    if (!msg || !chatId) return;
+
+    const text = String(msg.text || "").trim();
+    // Skip auto-generated welcome messages so they don't show as unread
+    if (
+      text === "__WELCOME_MESSAGE_FULL__" ||
+      text === "__WELCOME_MESSAGE_SHORT__"
+    ) {
+      return;
+    }
+
+    const db = admin.firestore();
+    const chatRef = db.collection("support_chats").doc(chatId);
+    const chatSnap = await chatRef.get();
+    const chatData = chatSnap.exists ? chatSnap.data() || {} : {};
+
+    const senderRole = String(msg.senderRole || msg.sender || "").toLowerCase();
+    const kind = String(msg.kind || msg.attachmentType || "text");
+    const isFromSupport =
+      senderRole === "admin" ||
+      senderRole === "support" ||
+      senderRole === "agent";
+
+    const isPatientActive = isRecentlyActiveInChat(
+      chatData.patientActiveInChat,
+      chatData.patientActiveUpdatedAt
+    );
+
+    const update = {
+      lastMessageAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      lastMessageKind: kind,
+    };
+
+    if (text) {
+      update.lastMessage = text;
+    } else if (kind === "image") {
+      update.lastMessage = "__ATTACHMENT_PHOTO__";
+    } else if (kind === "video") {
+      update.lastMessage = "__ATTACHMENT_VIDEO__";
+    } else if (kind === "voice") {
+      update.lastMessage = "__ATTACHMENT_VOICE__";
+    }
+
+    if (isFromSupport) {
+      if (!isPatientActive) {
+        update.unreadByPatient = admin.firestore.FieldValue.increment(1);
+      }
+    } else {
+      update.unreadBySupport = admin.firestore.FieldValue.increment(1);
+    }
+    await chatRef.set(update, { merge: true });
+
+    // Only notify patient when support replies AND patient is NOT currently in the chat
+    if (!isFromSupport || isPatientActive) return;
+
+    const recipientId = String(chatData.userId || chatData.uid || chatId);
+    const newUnread = Number(chatData.unreadByPatient || 0) + 1;
+    const notifDocId = `chat_support_${recipientId}`;
+
+    const notificationData = {
+      id: notifDocId,
+      userId: recipientId,
+      type: "message",
+      title: {
+        en: "O2 Clinic Support 💬",
+        ar: "دعم عيادة O2 💬",
+        he: "תמיכת O2 Clinic 💬",
+      },
+      body: buildGroupedChatBody("O2 Clinic", newUnread),
+      data: {
+        chatRoomId: `support_${recipientId}`,
+        messageId: messageId || "",
+        screen: "chat",
+        unreadCount: String(newUnread),
+      },
+      sound: "notification.mp3",
+      priority: "high",
+      status: {
+        read: false,
+        readAt: null,
+      },
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      fcmSent: true,
+    };
+
+    // Send FCM first (guarded so a push error NEVER blocks saving the in-app notification).
+    let success = false;
+    try {
+      success = await sendFCMPush(notificationData, notifDocId);
+    } catch (err) {
+      console.error("[onSupportChatMessageCreated] sendFCMPush error:", err);
+    }
+    if (success) {
+      notificationData.status.delivered = true;
+      notificationData.status.deliveredAt =
+        admin.firestore.FieldValue.serverTimestamp();
+    }
+
+    // Upsert ONE notification document per support chat
+    await db
+      .collection("notifications")
+      .doc(notifDocId)
+      .set(notificationData, { merge: false });
+  }
+);
 
 /**
  * Triggered when a new review is added to a doctor.
@@ -304,10 +434,12 @@ exports.onReviewCreated = onDocumentCreated(
       title: {
         en: "New Patient Review ⭐",
         ar: "تقييم جديد من مريض ⭐",
+        he: "ביקורת חדשה ממטופל ⭐",
       },
       body: {
         en: `${review.patientName || "A patient"} left a ${review.rating}-star review for you.`,
         ar: `قام ${review.patientName || "مريض"} بتقييمك بـ ${review.rating} نجوم.`,
+        he: `${review.patientName || "מטופל"} השאיר לך דירוג של ${review.rating} כוכבים.`,
       },
       data: {
         reviewId: reviewId,

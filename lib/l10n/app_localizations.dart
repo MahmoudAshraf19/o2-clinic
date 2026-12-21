@@ -2338,18 +2338,6 @@ abstract class AppLocalizations {
   /// **'or'**
   String get or;
 
-  /// No description provided for @continueWithGoogle.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue with Google'**
-  String get continueWithGoogle;
-
-  /// No description provided for @continueWithApple.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue with Apple'**
-  String get continueWithApple;
-
   /// No description provided for @signUp.
   ///
   /// In en, this message translates to:
@@ -2859,6 +2847,336 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No medical devices available at this time'**
   String get noMedicalDevicesFound;
+
+  /// No description provided for @myBookings.
+  ///
+  /// In en, this message translates to:
+  /// **'My Bookings'**
+  String get myBookings;
+
+  /// No description provided for @manageBookingsEasily.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your bookings easily'**
+  String get manageBookingsEasily;
+
+  /// No description provided for @noBookingsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookings found'**
+  String get noBookingsFound;
+
+  /// No description provided for @globalSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search doctors, specialties, cosmetics...'**
+  String get globalSearchHint;
+
+  /// No description provided for @noResultsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No results found'**
+  String get noResultsFound;
+
+  /// No description provided for @specialties.
+  ///
+  /// In en, this message translates to:
+  /// **'Specialties'**
+  String get specialties;
+
+  /// No description provided for @medicalDepartment.
+  ///
+  /// In en, this message translates to:
+  /// **'Medical Department'**
+  String get medicalDepartment;
+
+  /// No description provided for @radiologyService.
+  ///
+  /// In en, this message translates to:
+  /// **'Radiology Service'**
+  String get radiologyService;
+
+  /// No description provided for @cosmeticServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Cosmetic Services'**
+  String get cosmeticServices;
+
+  /// No description provided for @cosmeticService.
+  ///
+  /// In en, this message translates to:
+  /// **'Cosmetic Service'**
+  String get cosmeticService;
+
+  /// No description provided for @searchClinicPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Search for anything in the clinic'**
+  String get searchClinicPrompt;
+
+  /// No description provided for @recentSearches.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Searches'**
+  String get recentSearches;
+
+  /// No description provided for @noNotificationsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all caught up. Appointment reminders and clinic updates will appear here.'**
+  String get noNotificationsSubtitle;
+
+  /// No description provided for @routeInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Route Info'**
+  String get routeInfo;
+
+  /// No description provided for @noRoadsFoundDirectDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'No roads found between your location and the clinic. Showing direct distance.'**
+  String get noRoadsFoundDirectDistance;
+
+  /// No description provided for @apiError.
+  ///
+  /// In en, this message translates to:
+  /// **'API Error'**
+  String get apiError;
+
+  /// No description provided for @failedToFetchDirections.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to fetch directions.'**
+  String get failedToFetchDirections;
+
+  /// No description provided for @weAreHere.
+  ///
+  /// In en, this message translates to:
+  /// **'We are here'**
+  String get weAreHere;
+
+  /// No description provided for @myLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'My Location'**
+  String get myLocation;
+
+  /// No description provided for @locationDataUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Location data not available'**
+  String get locationDataUnavailable;
+
+  /// No description provided for @enterCouponCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter Coupon Code'**
+  String get enterCouponCode;
+
+  /// No description provided for @couponCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Example: O2CLINIC'**
+  String get couponCodeHint;
+
+  /// No description provided for @apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get apply;
+
+  /// No description provided for @bookingNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking not found'**
+  String get bookingNotFound;
+
+  /// No description provided for @couldNotLoadBookingDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load booking details'**
+  String get couldNotLoadBookingDetails;
+
+  /// No description provided for @homeServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Our services'**
+  String get homeServices;
+
+  /// No description provided for @homeFeaturedDoctors.
+  ///
+  /// In en, this message translates to:
+  /// **'Featured'**
+  String get homeFeaturedDoctors;
+
+  /// No description provided for @homeBookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Need to see a doctor?'**
+  String get homeBookTitle;
+
+  /// No description provided for @homeBookSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a doctor and a time that suits you'**
+  String get homeBookSubtitle;
+
+  /// No description provided for @homeBookCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Book an appointment'**
+  String get homeBookCta;
+
+  /// No description provided for @homeNoDoctors.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t show doctors. Check your connection and try again.'**
+  String get homeNoDoctors;
+
+  /// No description provided for @homeBookingsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your appointments'**
+  String get homeBookingsError;
+
+  /// No description provided for @homeNextDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Next day'**
+  String get homeNextDay;
+
+  /// No description provided for @tourNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get tourNext;
+
+  /// No description provided for @tourPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get tourPrevious;
+
+  /// No description provided for @tourSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get tourSkip;
+
+  /// No description provided for @tourFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get tourFinish;
+
+  /// No description provided for @tourReplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay App Tour'**
+  String get tourReplay;
+
+  /// No description provided for @tourOverviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to O2 Clinic'**
+  String get tourOverviewTitle;
+
+  /// No description provided for @tourOverviewDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Quickly access clinic services, location, doctors, radiology, and cosmetics from one place.'**
+  String get tourOverviewDesc;
+
+  /// No description provided for @tourBookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Book an Appointment'**
+  String get tourBookTitle;
+
+  /// No description provided for @tourBookDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to start a new booking and choose the service or specialty you need.'**
+  String get tourBookDesc;
+
+  /// No description provided for @tourMyBookingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My Bookings'**
+  String get tourMyBookingsTitle;
+
+  /// No description provided for @tourMyBookingsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'View your upcoming appointment, check its status and details, and manage all your bookings.'**
+  String get tourMyBookingsDesc;
+
+  /// No description provided for @tourNotificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get tourNotificationsTitle;
+
+  /// No description provided for @tourNotificationsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay updated with appointment reminders, booking updates, and account alerts.'**
+  String get tourNotificationsDesc;
+
+  /// No description provided for @tourProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Profile'**
+  String get tourProfileTitle;
+
+  /// No description provided for @tourProfileDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Access your account details, language, theme preferences, and app settings.'**
+  String get tourProfileDesc;
+
+  /// No description provided for @tourSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Search'**
+  String get tourSearchTitle;
+
+  /// No description provided for @tourSearchDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Find any doctor, specialty, or medical service in seconds.'**
+  String get tourSearchDesc;
+
+  /// No description provided for @authGateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Login Required'**
+  String get authGateTitle;
+
+  /// No description provided for @authGateDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Please sign in or create an account to use this feature and access the full application experience.'**
+  String get authGateDescription;
+
+  /// No description provided for @authGateLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Log In'**
+  String get authGateLogin;
+
+  /// No description provided for @authGateRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Account'**
+  String get authGateRegister;
+
+  /// No description provided for @authGateNotNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Now'**
+  String get authGateNotNow;
 }
 
 class _AppLocalizationsDelegate

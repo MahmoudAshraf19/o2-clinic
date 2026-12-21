@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
+import '../../../../core/services/moderation/moderation_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/moderation_dialogs.dart';
+import '../../../chat_support/presentation/widgets/o2_chat_app_bar.dart';
 import '../../../chat_support/presentation/widgets/support_chat_widgets.dart';
 import '../../../chat_doctors/data/models/doctor_chat_model.dart';
 import '../../../chat_doctors/presentation/controllers/doctor_chat_controller.dart';
@@ -26,69 +29,87 @@ class DoctorActiveChatScreen extends StatelessWidget {
       tag: room.id,
     );
 
+    final accent = AppColors.primaryAccentOf(context);
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: AppColors.transparent,
-        titleSpacing: 0,
-        title: GestureDetector(
-          onTap: () async {
-            Get.dialog(
-              const Center(child: CommonLoadingIndicator()),
-              barrierDismissible: false,
+      appBar: O2ChatAppBar(
+        title: room.customerName,
+        subtitle: l10n.patientInfo,
+        imageUrl: room.customerProfileImage,
+        fallbackIcon: Icons.person_rounded,
+        actions: [
+          Obx(() {
+            final isBlocked =
+                ModerationService.instance.isBlocked(room.customerId);
+            final lang = Localizations.localeOf(context).languageCode;
+            return PopupMenuButton<String>(
+              icon: Icon(
+                Icons.more_vert_rounded,
+                color: AppColors.textPrimaryOf(context),
+              ),
+              onSelected: (val) async {
+                if (val == 'report') {
+                  await ModerationDialogs.showReportSheet(
+                    context,
+                    reportedUserUid: room.customerId,
+                    targetContentId: room.id,
+                    targetType: 'chat_user',
+                    targetCollectionPath: 'chat_doctors/${room.id}',
+                    contentPreview: room.customerName,
+                  );
+                } else if (val == 'block') {
+                  if (isBlocked) {
+                    await ModerationService.instance.unblockUser(room.customerId);
+                  } else {
+                    await ModerationDialogs.confirmBlockUser(
+                      context,
+                      blockedUid: room.customerId,
+                      blockedName: room.customerName,
+                      blockedRole: 'patient',
+                    );
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'report',
+                  child: Text(lang == 'ar' ? 'إبلاغ' : 'Report'),
+                ),
+                PopupMenuItem(
+                  value: 'block',
+                  child: Text(
+                    isBlocked
+                        ? (lang == 'ar' ? 'إلغاء الحظر' : 'Unblock')
+                        : (lang == 'ar' ? 'حظر المريض' : 'Block'),
+                  ),
+                ),
+              ],
             );
-            try {
-              final data = await UserFirestoreService.instance.getUser(
+          }),
+        ],
+        onTapHeader: () async {
+          Get.dialog(
+            Center(child: CommonLoadingIndicator(color: accent)),
+            barrierDismissible: false,
+          );
+          try {
+            final data = await UserFirestoreService.instance.getUser(
+              room.customerId,
+            );
+            Get.back();
+            if (data != null) {
+              final patient = DashboardProfileModel.fromMap(
                 room.customerId,
+                data,
               );
-              Get.back();
-              if (data != null) {
-                // Since we don't have doc id here directly without another fetch,
-                // we can pass the uid, as fromMap uses it for uid field
-                final patient = DashboardProfileModel.fromMap(
-                  room.customerId,
-                  data,
-                );
-                Get.to(() => PatientProfileScreen(patient: patient));
-              }
-            } catch (e) {
-              Get.back();
+              Get.to(() => PatientProfileScreen(patient: patient));
             }
-          },
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundImage: NetworkImage(room.customerProfileImage),
-                radius: 19,
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    room.customerName,
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    ),
-                  ),
-                  Text(
-                    'Patient',
-                    style: TextStyle(
-                      color: AppColors.grey600,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        iconTheme: const IconThemeData(color: AppColors.primary),
+          } catch (_) {
+            Get.back();
+          }
+        },
       ),
       body: SafeArea(
         bottom: false,
@@ -126,15 +147,15 @@ class DoctorActiveChatScreen extends StatelessWidget {
                         child: Opacity(
                           opacity: 0.6,
                           child: Stack(
-                            alignment: Alignment.centerRight,
+                            alignment: AlignmentDirectional.centerEnd,
                             children: [
                               ChatMessageBubble(
                                 message: draftMsg.toChatMessage(
                                   controller.doctorId,
                                 ),
                               ),
-                              const Positioned(
-                                right: 20,
+                              const PositionedDirectional(
+                                end: 20,
                                 bottom: 20,
                                 child: SizedBox(
                                   width: 14,
@@ -159,6 +180,15 @@ class DoctorActiveChatScreen extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 14),
                         child: ChatMessageBubble(
                           message: msg.toChatMessage(controller.doctorId),
+                          onReportMessage: () => ModerationDialogs.showReportSheet(
+                            context,
+                            reportedUserUid: msg.senderId,
+                            targetContentId: msg.id,
+                            targetType: 'chat_message',
+                            targetCollectionPath:
+                                'chat_doctors/${room.id}/thread/${msg.id}',
+                            contentPreview: msg.message,
+                          ),
                         ),
                       );
                     }

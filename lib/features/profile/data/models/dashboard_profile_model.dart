@@ -1,6 +1,10 @@
+import '../../../../core/utils/name_utils.dart';
+
 class DashboardProfileModel {
   final String uid; // Firestore doc id
   final String username; // display id shown in UI
+  final String firstName;
+  final String lastName;
   final String name;
   final String email;
 
@@ -34,6 +38,8 @@ class DashboardProfileModel {
   const DashboardProfileModel({
     this.uid = '',
     this.username = '',
+    this.firstName = '',
+    this.lastName = '',
     this.name = '',
     this.email = '',
     this.phone = '',
@@ -135,10 +141,19 @@ class DashboardProfileModel {
       'No recent visit',
     ]);
 
+    final nameParts = NameUtils.partsFromUserMap(map);
+    final combinedName = NameUtils.combine(
+      nameParts.firstName,
+      nameParts.lastName,
+      fallbackFullName: _s(map['name']),
+    );
+
     return DashboardProfileModel(
       uid: uid,
       username: username,
-      name: _firstNonEmpty([_s(map['name'])]),
+      firstName: nameParts.firstName,
+      lastName: nameParts.lastName,
+      name: combinedName,
       email: _firstNonEmpty([_s(map['email']), _s(contactMap['email'])]),
       phone: phoneDisplay,
       phoneCountryCode: phoneCountryCode,

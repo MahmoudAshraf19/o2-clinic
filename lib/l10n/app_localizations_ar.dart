@@ -1180,12 +1180,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get or => 'أو';
 
   @override
-  String get continueWithGoogle => 'المتابعة باستخدام جوجل';
-
-  @override
-  String get continueWithApple => 'المتابعة باستخدام آبل';
-
-  @override
   String get signUp => 'إنشاء حساب';
 
   @override
@@ -1448,4 +1442,178 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get noMedicalDevicesFound => 'لا توجد أجهزة طبية متاحة حالياً';
+
+  @override
+  String get myBookings => 'حجوزاتي';
+
+  @override
+  String get manageBookingsEasily => 'إدارة حجوزاتك بسهولة';
+
+  @override
+  String get noBookingsFound => 'لا توجد حجوزات';
+
+  @override
+  String get globalSearchHint => 'ابحث عن طبيب، قسم، تجميل، أو أشعة...';
+
+  @override
+  String get noResultsFound => 'لا توجد نتائج';
+
+  @override
+  String get specialties => 'التخصصات والأقسام';
+
+  @override
+  String get medicalDepartment => 'قسم طبي';
+
+  @override
+  String get radiologyService => 'خدمة أشعة';
+
+  @override
+  String get cosmeticServices => 'الخدمات التجميلية';
+
+  @override
+  String get cosmeticService => 'خدمة تجميل';
+
+  @override
+  String get searchClinicPrompt => 'ابحث عن أي شيء في العيادة';
+
+  @override
+  String get recentSearches => 'عمليات البحث الأخيرة';
+
+  @override
+  String get noNotificationsSubtitle =>
+      'أنت مطّلع على كل جديد. ستظهر هنا تذكيرات المواعيد وتحديثات العيادة.';
+
+  @override
+  String get routeInfo => 'معلومات المسار';
+
+  @override
+  String get noRoadsFoundDirectDistance =>
+      'لم يتم العثور على طرق بين موقعك والعيادة. يتم عرض المسافة المباشرة.';
+
+  @override
+  String get apiError => 'خطأ في الخدمة';
+
+  @override
+  String get failedToFetchDirections => 'تعذر جلب الاتجاهات.';
+
+  @override
+  String get weAreHere => 'نحن هنا';
+
+  @override
+  String get myLocation => 'موقعي';
+
+  @override
+  String get locationDataUnavailable => 'بيانات الموقع غير متوفرة';
+
+  @override
+  String get enterCouponCode => 'أدخل كود الخصم';
+
+  @override
+  String get couponCodeHint => 'مثال: O2CLINIC';
+
+  @override
+  String get apply => 'تطبيق';
+
+  @override
+  String get bookingNotFound => 'لم يتم العثور على الحجز';
+
+  @override
+  String get couldNotLoadBookingDetails => 'تعذر تحميل تفاصيل الحجز';
+
+  @override
+  String get homeServices => 'خدماتنا';
+
+  @override
+  String get homeFeaturedDoctors => 'أطباء مميزون';
+
+  @override
+  String get homeBookTitle => 'محتاج تكشف؟';
+
+  @override
+  String get homeBookSubtitle => 'اختار الدكتور والميعاد اللي يناسبك';
+
+  @override
+  String get homeBookCta => 'احجز موعد';
+
+  @override
+  String get homeNoDoctors =>
+      'مقدرناش نعرض الأطباء. اتأكد من الإنترنت وحاول تاني.';
+
+  @override
+  String get homeBookingsError => 'مقدرناش نحمّل مواعيدك';
+
+  @override
+  String get homeNextDay => 'أقرب يوم';
+
+  @override
+  String get tourNext => 'التالي';
+
+  @override
+  String get tourPrevious => 'السابق';
+
+  @override
+  String get tourSkip => 'تخطي';
+
+  @override
+  String get tourFinish => 'إنهاء';
+
+  @override
+  String get tourReplay => 'إعادة الجولة التعريفية';
+
+  @override
+  String get tourOverviewTitle => 'أهلاً بك في عيادة O2';
+
+  @override
+  String get tourOverviewDesc =>
+      'من هنا تقدر توصل بسرعة لخدمات المركز، موقعنا، الأطباء، والأشعة والتجميل.';
+
+  @override
+  String get tourBookTitle => 'احجز موعدك';
+
+  @override
+  String get tourBookDesc =>
+      'اضغط هنا لبدء حجز جديد واختيار الخدمة أو التخصص المناسب لك.';
+
+  @override
+  String get tourMyBookingsTitle => 'حجوزاتي ومواعيدي';
+
+  @override
+  String get tourMyBookingsDesc =>
+      'هتلاقي هنا موعدك القادم وتقدر تتابع تفاصيل الحجز وحالته أو تدير كل مواعيدك.';
+
+  @override
+  String get tourNotificationsTitle => 'الإشعارات';
+
+  @override
+  String get tourNotificationsDesc =>
+      'تابع آخر التحديثات وتنبيهات المواعيد والرسائل الخاصة بحسابك.';
+
+  @override
+  String get tourProfileTitle => 'حسابك الشخصي';
+
+  @override
+  String get tourProfileDesc =>
+      'من هنا تقدر توصل لبيانات حسابك، اللغة، المظهر، وإعدادات التطبيق.';
+
+  @override
+  String get tourSearchTitle => 'ابحث بسهولة';
+
+  @override
+  String get tourSearchDesc => 'ابحث عن أي طبيب أو تخصص أو خدمة طبية في ثوانٍ.';
+
+  @override
+  String get authGateTitle => 'سجّل دخولك الأول';
+
+  @override
+  String get authGateDescription =>
+      'لازم تسجّل دخولك عشان تقدر تستخدم الميزة دي وتستفيد من خدمات التطبيق بالكامل.';
+
+  @override
+  String get authGateLogin => 'تسجيل الدخول';
+
+  @override
+  String get authGateRegister => 'إنشاء حساب';
+
+  @override
+  String get authGateNotNow => 'مش دلوقتي';
 }

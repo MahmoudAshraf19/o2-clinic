@@ -28,6 +28,9 @@ class DoctorStatisticsController extends GetxController {
   final RxInt completedCount = 0.obs;
   final RxInt pendingCount = 0.obs;
   final RxInt cancelledCount = 0.obs;
+  final RxInt rejectedCount = 0.obs;
+  final RxInt noShowCount = 0.obs;
+  final RxDouble pendingPaymentsAmount = 0.0.obs;
 
   // Top Services
   final RxMap<String, int> topServices = <String, int>{}.obs;
@@ -35,10 +38,14 @@ class DoctorStatisticsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // Whenever bookings update or filter changes, recalculate stats
-    final apptsCtrl = Get.put(DoctorAppointmentsController());
+    // Whenever bookings or any filter changes, recalculate stats
+    final apptsCtrl = Get.isRegistered<DoctorAppointmentsController>()
+        ? Get.find<DoctorAppointmentsController>()
+        : Get.put(DoctorAppointmentsController());
     ever(apptsCtrl.bookings, (_) => _calculateStats());
     ever(selectedFilter, (_) => _calculateStats());
+    ever(customSelectedDate, (_) => _calculateStats());
+    ever(customSelectedDateRange, (_) => _calculateStats());
     _calculateStats();
   }
 
@@ -47,27 +54,31 @@ class DoctorStatisticsController extends GetxController {
   }
 
   void _calculateStats() {
-    final apptsCtrl = Get.put(DoctorAppointmentsController());
+    final apptsCtrl = Get.isRegistered<DoctorAppointmentsController>()
+        ? Get.find<DoctorAppointmentsController>()
+        : Get.put(DoctorAppointmentsController());
     final allDocs = apptsCtrl.bookings;
     final now = DateTime.now();
 
     double tempEarnings = 0.0;
+    double tempPendingPayments = 0.0;
     int tempAppts = 0;
-    Set<String> patientIds = {};
+    final Set<String> patientIds = {};
 
     int tempCompleted = 0;
     int tempPending = 0;
     int tempCancelled = 0;
+    int tempRejected = 0;
+    int tempNoShow = 0;
 
-    Map<String, int> servicesCount = {};
+    final Map<String, int> servicesCount = {};
 
     for (var doc in allDocs) {
       final data = doc.data() as Map<String, dynamic>?;
       if (data == null) continue;
 
-      // Only count ONLINE appointments
-      final type = data['type'] as String? ?? 'clinical';
-      if (type != 'online') continue;
+      // Include all clinic appointment types (in-clinic, online, radiology, cosmetic)
+      final type = (data['type'] as String? ?? 'clinical').toLowerCase();
 
       DateTime? appointmentDate;
       if (data['schedule'] != null && data['schedule']['date'] != null) {
@@ -152,32 +163,52 @@ class DoctorStatisticsController extends GetxController {
       if (userId != null && userId.isNotEmpty) patientIds.add(userId);
 
       final status =
-          (data['status'] as Map<String, dynamic>?)?['current'] as String? ??
-          'pending';
+          ((data['status'] as Map<String, dynamic>?)?['current'] as String? ??
+                  'pending')
+              .toLowerCase();
       if (status == 'completed') {
         tempCompleted++;
       } else if (status == 'cancelled') {
         tempCancelled++;
+      } else if (status == 'rejected') {
+        tempRejected++;
+      } else if (status == 'no_show') {
+        tempNoShow++;
       } else {
         tempPending++;
       }
 
-      // Earnings
-      if (status == 'completed') {
-        final paymentAmount =
-            (data['payment'] as Map<String, dynamic>?)?['amount']?.toString() ??
-            '0';
-        tempEarnings += double.tryParse(paymentAmount) ?? 0.0;
+      // Earnings: count actual revenue only for completed/paid visits; track pending separately
+      final paymentMap = data['payment'] as Map<String, dynamic>?;
+      final paymentStatus = (paymentMap?['status'] ?? '').toString().toLowerCase();
+      final paymentAmount =
+          double.tryParse(paymentMap?['amount']?.toString() ?? '0') ?? 0.0;
+      if (status == 'completed' || paymentStatus == 'paid') {
+        tempEarnings += paymentAmount;
+      } else if (status == 'upcoming' ||
+          status == 'confirmed' ||
+          status == 'pending' ||
+          status == 'in_progress') {
+        tempPendingPayments += paymentAmount;
       }
 
       // Services
       final serviceName =
           (data['service'] as Map<String, dynamic>?)?['nameEn'] as String? ??
-          'General Consultation';
+          (data['imaging'] as Map<String, dynamic>?)?['name_en'] as String? ??
+          (data['cosmetic'] as Map<String, dynamic>?)?['name_en'] as String? ??
+          (type == 'online'
+              ? 'Online Consultation'
+              : type == 'imaging'
+                  ? 'Radiology'
+                  : type == 'cosmetic'
+                      ? 'Cosmetic Service'
+                      : 'In-Clinic Consultation');
       servicesCount[serviceName] = (servicesCount[serviceName] ?? 0) + 1;
     }
 
     totalEarnings.value = tempEarnings;
+    pendingPaymentsAmount.value = tempPendingPayments;
     totalAppointments.value = tempAppts;
     uniquePatients.value = patientIds.length;
     averageEarnings.value = tempCompleted > 0
@@ -187,6 +218,8 @@ class DoctorStatisticsController extends GetxController {
     completedCount.value = tempCompleted;
     pendingCount.value = tempPending;
     cancelledCount.value = tempCancelled;
+    rejectedCount.value = tempRejected;
+    noShowCount.value = tempNoShow;
 
     topServices.value = servicesCount;
   }

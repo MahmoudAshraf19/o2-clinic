@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../presentation/controllers/radiology_chat_controller.dart';
 import '../../data/services/radiology_chat_service.dart';
+import '../../presentation/widgets/o2_chat_app_bar.dart';
 import '../../presentation/widgets/support_chat_widgets.dart';
 import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 
@@ -42,56 +43,25 @@ class _RadiologyChatScreenState extends State<RadiologyChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.colorFFF9F6F0,
-      resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: AppColors.white,
-        surfaceTintColor: AppColors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        ),
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            const CircleAvatar(
-              radius: 19,
-              backgroundImage: AssetImage('assets/images/logos/logo.png'),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.serviceName.isNotEmpty
-                      ? widget.serviceName
-                      : 'Radiology Pricing',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-                Obx(() {
-                  final online = controller.isAuthenticated;
+    final l10n = AppLocalizations.of(context)!;
 
-                  return Text(
-                    online
-                        ? AppLocalizations.of(context)!.onlineSupport
-                        : AppLocalizations.of(context)!.loginRequired,
-                    style: TextStyle(
-                      color: AppColors.grey600,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ],
-        ),
-        iconTheme: const IconThemeData(color: AppColors.primary),
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      resizeToAvoidBottomInset: true,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(62),
+        child: Obx(() {
+          final online = controller.isAuthenticated;
+          return O2ChatAppBar(
+            title: widget.serviceName.isNotEmpty
+                ? widget.serviceName
+                : l10n.radiologyServices,
+            subtitle: online ? l10n.onlineSupport : l10n.loginRequired,
+            assetPath: 'assets/images/logos/logo.png',
+            showOnlineIndicator: true,
+            isOnline: online,
+          );
+        }),
       ),
       body: SafeArea(
         bottom: false,
@@ -137,11 +107,11 @@ class _RadiologyChatScreenState extends State<RadiologyChatScreen> {
                         child: Opacity(
                           opacity: 0.6,
                           child: Stack(
-                            alignment: Alignment.centerRight,
+                            alignment: AlignmentDirectional.centerEnd,
                             children: [
                               ChatMessageBubble(message: message),
-                              const Positioned(
-                                right: 20,
+                              const PositionedDirectional(
+                                end: 20,
                                 bottom: 20,
                                 child: SizedBox(
                                   width: 14,

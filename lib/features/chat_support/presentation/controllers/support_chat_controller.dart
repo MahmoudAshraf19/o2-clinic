@@ -8,8 +8,11 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/errors/error_ui.dart';
 import '../../../../core/routes/app_routes.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/utils/media_compressor.dart';
+import '../../../../core/utils/permission_helper.dart';
 import '../../data/models/chat_support_model.dart';
 import '../../data/services/chat_support_service.dart';
 
@@ -29,7 +32,7 @@ class PendingAttachment {
   });
 }
 
-class SupportChatController extends GetxController {
+class SupportChatController extends GetxController with WidgetsBindingObserver {
   SupportChatController(this.service);
 
   final SupportChatService service;
@@ -59,11 +62,13 @@ class SupportChatController extends GetxController {
   DateTime? _recordStartedAt;
 
   User? get user => authUser.value;
-  bool get isAuthenticated => authUser.value != null;
+  bool get isAuthenticated =>
+      authUser.value != null && !authUser.value!.isAnonymous;
 
   @override
   void onInit() {
     super.onInit();
+    WidgetsBinding.instance.addObserver(this);
 
     textController.addListener(() {
       currentText.value = textController.text;
@@ -74,7 +79,7 @@ class SupportChatController extends GetxController {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((u) async {
       authUser.value = u;
 
-      if (u == null) {
+      if (u == null || u.isAnonymous) {
         await _messagesSub?.cancel();
         _messagesSub = null;
         messages.clear();
@@ -89,7 +94,7 @@ class SupportChatController extends GetxController {
       await _bootstrapForUser(u);
     });
 
-    if (authUser.value != null) {
+    if (isAuthenticated) {
       _bootstrapForUser(authUser.value!);
     } else {
       isLoading.value = false;
@@ -99,14 +104,34 @@ class SupportChatController extends GetxController {
   Future<void> _bootstrapForUser(User u) async {
     isLoading.value = true;
 
-    await service.ensureConversation(u.uid);
+    NotificationService.instance.activeChatRoomId = 'support_${u.uid}';
+
+    try {
+      await service.ensureConversation(u.uid);
+    } catch (_) {}
+    unawaited(service.setPatientActiveInChat(u.uid, true));
+    unawaited(
+      NotificationService.instance.markChatNotificationRead(
+        'chat_support_${u.uid}',
+      ),
+    );
 
     await _messagesSub?.cancel();
-    _messagesSub = service.watchMessages(u.uid).listen((data) {
-      messages.assignAll(data);
-      isLoading.value = false;
-      _scrollToBottom(false);
-    });
+    _messagesSub = service.watchMessages(u.uid).listen(
+      (data) {
+        messages.assignAll(data);
+        isLoading.value = false;
+        _scrollToBottom(false);
+      },
+      onError: (Object error, StackTrace stack) {
+        isLoading.value = false;
+        ErrorPresenter.showSnackbar(
+          error,
+          feature: 'support_chat',
+          operation: 'watch_messages',
+        );
+      },
+    );
   }
 
   Future<void> sendMessage() async {
@@ -144,41 +169,51 @@ class SupportChatController extends GetxController {
   }
 
   Future<void> pickImage() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 78,
+      );
 
-    if (file == null) return;
-    final bytes = kIsWeb ? await file.readAsBytes() : null;
+      if (file == null) return;
+      final bytes = kIsWeb ? await file.readAsBytes() : null;
 
-    _sendAttachmentBackground(
-      PendingAttachment(
-        kind: ChatMessageKind.image,
-        localPath: file.path,
-        fileName: file.name,
-        bytes: bytes,
-      ),
-    );
+      _sendAttachmentBackground(
+        PendingAttachment(
+          kind: ChatMessageKind.image,
+          localPath: file.path,
+          fileName: file.name,
+          bytes: bytes,
+        ),
+      );
+    } catch (_) {
+      await PermissionHelper.showMediaDenied();
+    }
   }
 
   Future<void> pickVideo() async {
-    final file = await _picker.pickVideo(
-      source: ImageSource.gallery,
-      maxDuration: const Duration(minutes: 2),
-    );
+    try {
+      final file = await _picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(minutes: 2),
+      );
 
-    if (file == null) return;
-    final bytes = kIsWeb ? await file.readAsBytes() : null;
+      if (file == null) return;
+      final bytes = kIsWeb ? await file.readAsBytes() : null;
 
-    _sendAttachmentBackground(
-      PendingAttachment(
-        kind: ChatMessageKind.video,
-        localPath: file.path,
-        fileName: file.name,
-        bytes: bytes,
-      ),
-    );
+      _sendAttachmentBackground(
+        PendingAttachment(
+          kind: ChatMessageKind.video,
+          localPath: file.path,
+          fileName: file.name,
+          bytes: bytes,
+        ),
+      );
+    } catch (_) {
+      await PermissionHelper.showMediaDenied();
+    }
   }
 
   Future<void> startOrStopVoiceRecording() async {
@@ -188,7 +223,10 @@ class SupportChatController extends GetxController {
     }
 
     final hasPermission = await _recorder.hasPermission();
-    if (!hasPermission) return;
+    if (!hasPermission) {
+      await PermissionHelper.showMicrophoneDenied();
+      return;
+    }
 
     String filePath = '';
     if (!kIsWeb) {
@@ -210,6 +248,7 @@ class SupportChatController extends GetxController {
 
   Future<void> stopVoiceRecording() async {
     final path = await _recorder.stop();
+    await PermissionHelper.restorePlaybackAudioSession();
 
     _stopRecordTimer();
     isRecording.value = false;
@@ -335,7 +374,38 @@ class SupportChatController extends GetxController {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final uid = user?.uid;
+    if (uid == null) return;
+    if (state == AppLifecycleState.resumed) {
+      NotificationService.instance.activeChatRoomId = 'support_$uid';
+      unawaited(service.setPatientActiveInChat(uid, true));
+      unawaited(
+        NotificationService.instance.markChatNotificationRead(
+          'chat_support_$uid',
+        ),
+      );
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      if (NotificationService.instance.activeChatRoomId == 'support_$uid') {
+        NotificationService.instance.activeChatRoomId = null;
+      }
+      unawaited(service.setPatientActiveInChat(uid, false));
+    }
+  }
+
+  @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final uid = user?.uid;
+    if (uid != null &&
+        NotificationService.instance.activeChatRoomId == 'support_$uid') {
+      NotificationService.instance.activeChatRoomId = null;
+    }
+    if (uid != null) {
+      unawaited(service.setPatientActiveInChat(uid, false));
+    }
     _authSub?.cancel();
     _messagesSub?.cancel();
     _stopRecordTimer();

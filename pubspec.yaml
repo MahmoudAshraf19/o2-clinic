@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.10.4
@@ -40,15 +40,12 @@ dependencies:
   cloud_firestore: ^6.4.1
   google_fonts: ^8.0.2
   path_provider: ^2.1.1
-  share_plus: 11.1.0
   intl: ^0.20.2
   firebase_auth: ^6.5.1
   image_picker: ^1.2.2
   country_code_picker: ^3.4.1
   firebase_messaging: ^16.2.2
   flutter_local_notifications: ^17.2.2
-  google_sign_in: ^7.2.0
-  sign_in_with_apple: ^7.0.1
   crypto: ^3.0.7
   flutter_image_compress: ^2.4.0
   shared_preferences: ^2.5.5
@@ -108,14 +105,9 @@ flutter:
     - assets/images/logos/
     - assets/icons/
     - assets/icons/svg_icons/
-    - assets/icons/img.png
-    - assets/icons/apple-logo.png
-    - assets/icons/google.png
-    - assets/icons/apple-logo.png
     - assets/icons/confirm_password.png
     - assets/icons/eye.png
     - assets/icons/femenine.png
-    - assets/icons/google.png
     - assets/icons/hidden.png
     - assets/icons/mail.png
     - assets/icons/male-gender.png
@@ -123,7 +115,6 @@ flutter:
     - assets/icons/pencil.png
     - assets/icons/phone-call.png
     - assets/icons/user.png
-    - assets/images/splash_transparent.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

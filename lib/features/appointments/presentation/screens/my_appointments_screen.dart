@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/features/booking/presentation/widgets/booking_kit.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
 import '../../../../common/widgets/common_text_field.dart';
 import '../../../../common/widgets/common_button.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
 import '../../../booking/data/models/fs_booking_model.dart';
 import '../controllers/appointments_controller.dart';
 import '../widgets/appointment_card.dart';
@@ -57,7 +57,7 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: _controller.user == null
-            ? _StateLayout(child: const AppointmentsLoginRequired())
+            ? const _StateLayout(child: AppointmentsLoginRequired())
             : Obx(_buildContent),
       ),
     );
@@ -80,9 +80,10 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
     final filtered = _controller.filteredBookings;
     final next = _controller.nextAppointment;
     final hasFilters = _controller.hasActiveFilters;
-    final paginatedFiltered = filtered.take(_controller.displayCount.value).toList();
-    final items = _buildItems(paginatedFiltered);
-    final canLoadMore = filtered.length > paginatedFiltered.length;
+    final paginated =
+        filtered.take(_controller.displayCount.value).toList();
+    final items = _buildItems(paginated);
+    final canLoadMore = filtered.length > paginated.length;
 
     return _StateLayout(
       expandChild: true,
@@ -97,86 +98,90 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (next != null && !hasFilters) ...[
-                      NextAppointmentCard(
-                        booking: next,
-                        onViewDetails: () => _openDetails(next),
+                      BkReveal(
+                        child: NextAppointmentCard(
+                          booking: next,
+                          onViewDetails: () => _openDetails(next),
+                        ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 22),
                     ],
                     _buildSearchRow(context),
                     AppointmentAdvancedFilters(controller: _controller),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                   ],
                 ),
               ),
             ),
-          SliverToBoxAdapter(
-            child: AppointmentStatusChips(controller: _controller),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-              child: _buildSectionTitle(context, filtered.length),
+            SliverToBoxAdapter(
+              child: AppointmentStatusChips(controller: _controller),
             ),
-          ),
-          if (items.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                child: AppointmentsEmptyState(
-                  hasActiveFilters: hasFilters,
-                  onClearFilters: _controller.clearFilters,
-                ),
+                padding: const EdgeInsets.fromLTRB(18, 22, 18, 14),
+                child: _buildSectionTitle(context, filtered.length),
               ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  final item = items[index];
-                  if (item is _GroupHeader) {
+            ),
+            if (items.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+                  child: AppointmentsEmptyState(
+                    hasActiveFilters: hasFilters,
+                    onClearFilters: _controller.clearFilters,
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final item = items[index];
+                    if (item is _GroupHeader) {
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          top: index == 0 ? 0 : 10,
+                          bottom: 12,
+                        ),
+                        child: _GroupLabel(label: item.label(context)),
+                      );
+                    }
+                    final booking = item as BookingModel;
                     return Padding(
-                      padding: EdgeInsets.only(
-                        top: index == 0 ? 0 : 8,
-                        bottom: 12,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: AppointmentCard(
+                        key: ValueKey(booking.id),
+                        booking: booking,
+                        onTap: () => _openDetails(booking),
                       ),
-                      child: _GroupLabel(label: item.label(context)),
                     );
-                  }
-                  final booking = item as BookingModel;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: AppointmentCard(
-                      key: ValueKey(booking.id),
-                      booking: booking,
-                      onTap: () => _openDetails(booking),
-                    ),
-                  );
-                }, childCount: items.length),
-              ),
-            ),
-          if (canLoadMore)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 20, right: 20, bottom: 40),
-                child: CommonButton(
-                  onPressed: _controller.loadMore,
-                  text: 'Load more', // Better to localize later if needed
-                  type: CommonButtonType.outline,
-                  borderColor: AppColors.primary,
-                  foregroundColor: AppColors.primary,
+                  }, childCount: items.length),
                 ),
               ),
-            ),
-        ],
+            if (canLoadMore)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+                  child: CommonButton(
+                    onPressed: _controller.loadMore,
+                    text: bkTr(context, 'عرض المزيد', 'Show more', 'הצג עוד'),
+                    type: CommonButtonType.outline,
+                    borderColor: AppColors.borderOf(context),
+                    foregroundColor: AppColors.primaryAccentOf(context),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-    ));
+    );
   }
 
   /// Flattens bookings into list items. When no status filter is applied the
@@ -190,8 +195,14 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
     final past = filtered.where((b) => !_controller.isUpcoming(b)).toList();
 
     return <Object>[
-      if (upcoming.isNotEmpty) ...[const _GroupHeader(isUpcoming: true), ...upcoming],
-      if (past.isNotEmpty) ...[const _GroupHeader(isUpcoming: false), ...past],
+      if (upcoming.isNotEmpty) ...[
+        const _GroupHeader(isUpcoming: true),
+        ...upcoming,
+      ],
+      if (past.isNotEmpty) ...[
+        const _GroupHeader(isUpcoming: false),
+        ...past,
+      ],
     ];
   }
 
@@ -201,17 +212,9 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Theme.of(context).brightness == Brightness.dark 
-                      ? AppColors.white.withValues(alpha: 0.03) 
-                      : AppColors.black.withValues(alpha: 0.03),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              color: AppColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.borderOf(context)),
             ),
             child: CommonTextField(
               controller: _controller.searchController,
@@ -235,9 +238,9 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
     final title = status == AppointmentStatusFilter.all
         ? l10n.allAppointmentsFilter
         : AppointmentFilterLabels.status(context, status);
+    final accent = AppColors.primaryAccentOf(context);
 
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
           child: Text(
@@ -245,25 +248,25 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).brightness == Brightness.dark ? AppColors.white : AppColors.black87,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimaryOf(context),
             ),
           ),
         ),
         const SizedBox(width: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
             '$count',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: AppColors.primary,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: accent,
             ),
           ),
         ),
@@ -276,62 +279,6 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
 // Private building blocks
 // -----------------------------------------------------------------------------
 
-class _ScreenHeader extends StatelessWidget {
-  const _ScreenHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-
-    return Row(
-      children: [
-        Semantics(
-          button: true,
-          label: MaterialLocalizations.of(context).backButtonTooltip,
-          child: GestureDetector(
-            onTap: () => Get.back(),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.primary
-                      : AppColors.border,
-                ),
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.myAppointments,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
-                  fontFamily: AppFonts.dancingScript,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 /// Header + centered state (login required / error / loading).
 class _StateLayout extends StatelessWidget {
   final Widget child;
@@ -343,15 +290,15 @@ class _StateLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: _ScreenHeader(),
+        BkHeader(
+          title: AppLocalizations.of(context)!.myAppointments,
+          icon: Icons.event_note_rounded,
         ),
         Expanded(
           child: expandChild
               ? child
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   child: child,
                 ),
         ),
@@ -366,8 +313,9 @@ class _GroupHeader {
 
   String label(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (isUpcoming) return l10n.upcomingAppointmentsFilter;
-    return l10n.pastAppointmentsFilter;
+    return isUpcoming
+        ? l10n.upcomingAppointmentsFilter
+        : l10n.pastAppointmentsFilter;
   }
 }
 
@@ -377,16 +325,21 @@ class _GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      label,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 0.4,
-        color: Theme.of(context).brightness == Brightness.dark 
-            ? AppColors.white54 
-            : AppColors.grey600,
-      ),
+    return Row(
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textSecondaryOf(context),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Divider(height: 1, color: AppColors.borderOf(context)),
+        ),
+      ],
     );
   }
 }

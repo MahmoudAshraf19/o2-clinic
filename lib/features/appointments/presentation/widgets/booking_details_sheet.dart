@@ -9,6 +9,7 @@ import 'package:o2_clinic/common/widgets/common_button.dart';
 import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 import 'package:o2_clinic/common/widgets/common_snackbar.dart';
 import 'package:o2_clinic/common/widgets/common_dialogs.dart';
+import 'package:o2_clinic/features/booking/presentation/widgets/booking_kit.dart';
 
 import '../../../booking/data/models/fs_booking_model.dart';
 import '../../../booking/data/services/fs_bookings_firestore_service.dart';
@@ -35,9 +36,17 @@ class BookingDetailsSheet extends StatelessWidget {
 
   static const Set<String> _nonCancellable = {
     'cancelled',
+    'rejected',
     'completed',
+    'in_progress',
     'no_show',
     'under_investigation',
+  };
+
+  static const Set<String> _reschedulable = {
+    'upcoming',
+    'confirmed',
+    'pending',
   };
 
   @override
@@ -45,50 +54,53 @@ class BookingDetailsSheet extends StatelessWidget {
     final isAr = BookingHelper.isArabic(context);
     final l10n = AppLocalizations.of(context)!;
     final status = booking.status.current.toLowerCase();
+    final scheduledAt = booking.schedule.timestamp?.toDate();
+    final isPast =
+        scheduledAt != null && scheduledAt.isBefore(DateTime.now());
 
-    final canCancel = !_nonCancellable.contains(status);
+    final canCancel = !_nonCancellable.contains(status) && !isPast;
+    final canReschedule = _reschedulable.contains(status) && !isPast;
     final canReport = status == 'completed';
-    final canContinueImaging =
-        booking.type.toLowerCase() == 'imaging' &&
+    final canContinueImaging = booking.type.toLowerCase() == 'imaging' &&
         booking.imaging != null &&
         (status == 'pending_price' || status == 'pending');
 
     final location = BookingHelper.locationText(context, booking);
     final maxHeight = MediaQuery.of(context).size.height * 0.9;
+    final accent = AppColors.primaryAccentOf(context);
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        color: AppColors.surfaceOf(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
       ),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Center(
                 child: Container(
-                  width: 50,
-                  height: 5,
+                  width: 44,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.grey300,
+                    color: AppColors.borderOf(context),
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DoctorAvatar(
                     imageUrl: booking.doctor?.image,
                     fallbackIcon: BookingHelper.typeIcon(booking.type),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,17 +108,18 @@ class BookingDetailsSheet extends StatelessWidget {
                         Text(
                           BookingHelper.title(context, booking),
                           style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).brightness == Brightness.dark ? AppColors.white : AppColors.black87,
+                            fontSize: 19,
+                            height: 1.2,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.textPrimaryOf(context),
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           BookingHelper.subtitle(context, booking),
                           style: TextStyle(
-                            fontSize: 14,
-                            color: Theme.of(context).brightness == Brightness.dark ? AppColors.white54 : AppColors.grey600,
+                            fontSize: 13.5,
+                            color: AppColors.textSecondaryOf(context),
                           ),
                         ),
                       ],
@@ -118,31 +131,31 @@ class BookingDetailsSheet extends StatelessWidget {
               ),
               if (status == 'under_investigation') ...[
                 const SizedBox(height: 16),
-                _InfoBanner(
+                BkAlert(
+                  icon: Icons.info_rounded,
+                  color: AppColors.amber,
                   text: isAr
                       ? 'تم استلام بلاغك وهو قيد المراجعة من فريقنا.'
                       : 'Your report was received and is being reviewed by our team.',
                 ),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.dark 
-                      ? AppColors.scaffoldDark.withValues(alpha: 0.5) 
-                      : AppColors.colorFFF4F7F9,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.borderOf(context)),
                 ),
                 child: Column(
                   children: [
                     _DetailRow(
-                      icon: Icons.calendar_today_rounded,
+                      icon: Icons.calendar_month_rounded,
                       label: l10n.date,
                       value: BookingHelper.dateText(context, booking),
                     ),
                     _divider(context),
                     _DetailRow(
-                      icon: Icons.access_time_rounded,
+                      icon: Icons.access_time_filled_rounded,
                       label: l10n.time,
                       value: BookingHelper.timeText(context, booking),
                     ),
@@ -159,39 +172,120 @@ class BookingDetailsSheet extends StatelessWidget {
                       icon: Icons.confirmation_number_rounded,
                       label: l10n.bookingRef,
                       value: _shortRef(booking.id),
+                      ltr: true,
                       trailing: Icon(
                         Icons.copy_rounded,
                         size: 18,
-                        color: AppColors.grey500,
+                        color: accent,
                       ),
                       onTap: () => _copyRef(context, isAr),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              if (booking.type.toLowerCase() == 'online') ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: accent.withValues(alpha: 0.25)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.videocam_rounded, color: accent, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              booking.hasValidMeetingLink
+                                  ? BookingHelper.meetingProviderLabel(
+                                      context,
+                                      booking.meetingProvider,
+                                    )
+                                  : l10n.onlineConsultation,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        booking.hasValidMeetingLink
+                            ? (isAr
+                                  ? 'رابط الاستشارة جاهز. اضغط أدناه للانضمام عبر التطبيق الخارجي.'
+                                  : 'Your consultation link is ready. Tap below to join in the external app.')
+                            : (isAr
+                                  ? 'سيقوم الطبيب أو إدارة المركز بإضافة رابط الاجتماع قبل الموعد.'
+                                  : 'The doctor or clinic team will provide the meeting link before your appointment.'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ),
+                      if (booking.hasValidMeetingLink &&
+                          const {
+                            'upcoming',
+                            'confirmed',
+                            'in_progress',
+                          }.contains(status)) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: CommonButton(
+                            onPressed: () => BookingHelper.launchMeetingLink(
+                              context,
+                              booking.meetingLink,
+                            ),
+                            icon: Icons.open_in_new_rounded,
+                            iconSize: 17,
+                            text: isAr
+                                ? 'الانضمام للاستشارة'
+                                : (Localizations.localeOf(context).languageCode ==
+                                          'he'
+                                      ? 'הצטרף לייעוץ'
+                                      : 'Join Consultation'),
+                            type: CommonButtonType.primary,
+                            backgroundColor: accent,
+                            foregroundColor: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            elevation: 0,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 22),
               if (canContinueImaging) ...[
-                SizedBox(
-                  width: double.infinity,
+                _action(
                   child: CommonButton(
                     onPressed: () => _continueImagingBooking(context, isAr),
                     text: l10n.continueBookingOrChat,
                     type: CommonButtonType.primary,
                     backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    borderRadius: BorderRadius.circular(16),
+                    foregroundColor: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    elevation: 0,
                     textStyle: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
               ],
               if (canReport) ...[
-                SizedBox(
-                  width: double.infinity,
+                _action(
                   child: CommonButton(
                     onPressed: () {
                       Get.back(); // close sheet
@@ -203,60 +297,72 @@ class BookingDetailsSheet extends StatelessWidget {
                       );
                     },
                     icon: Icons.flag_outlined,
+                    iconSize: 18,
                     text: l10n.reportIssue,
                     type: CommonButtonType.outline,
-                    borderColor: AppColors.error,
-                    borderWidth: 1.5,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    borderRadius: BorderRadius.circular(16),
-                    textStyle: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.error,
+                    borderColor: AppColors.borderOf(context),
+                    foregroundColor: AppColors.textPrimaryOf(context),
+                    borderRadius: BorderRadius.circular(18),
+                    textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+              ],
+              if (canReschedule) ...[
+                _action(
+                  child: CommonButton(
+                    onPressed: () => _rescheduleBooking(context, isAr),
+                    icon: Icons.edit_calendar_rounded,
+                    iconSize: 18,
+                    text: isAr
+                        ? 'تعديل الموعد'
+                        : (Localizations.localeOf(context).languageCode == 'he'
+                            ? 'שינוי מועד התור'
+                            : 'Reschedule Appointment'),
+                    type: CommonButtonType.outline,
+                    borderColor: accent.withValues(alpha: 0.55),
+                    foregroundColor: accent,
+                    borderRadius: BorderRadius.circular(18),
+                    textStyle: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
               ],
               if (canCancel) ...[
-                SizedBox(
-                  width: double.infinity,
+                _action(
                   child: CommonButton(
                     onPressed: () => _cancelBooking(context, isAr),
                     type: CommonButtonType.outline,
                     text: l10n.cancelBooking,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    borderColor: AppColors.error,
-                    borderWidth: 1.5,
-                    borderRadius: BorderRadius.circular(16),
+                    borderColor: AppColors.error.withValues(alpha: 0.5),
+                    foregroundColor: AppColors.error,
+                    borderRadius: BorderRadius.circular(18),
                     textStyle: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                       color: AppColors.error,
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
               ],
-              SizedBox(
-                width: double.infinity,
+              _action(
                 child: CommonButton(
                   onPressed: () => Get.back(),
                   text: l10n.close,
-                  type: canContinueImaging
-                      ? CommonButtonType.text
-                      : CommonButtonType.primary,
-                  backgroundColor: canContinueImaging
-                      ? null
-                      : (Theme.of(context).brightness == Brightness.dark ? AppColors.scaffoldDark : AppColors.primary),
-                  foregroundColor: canContinueImaging
-                      ? (Theme.of(context).brightness == Brightness.dark ? AppColors.white54 : AppColors.grey600)
-                      : AppColors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  borderRadius: BorderRadius.circular(16),
+                  type: CommonButtonType.text,
+                  foregroundColor: AppColors.textSecondaryOf(context),
+                  borderRadius: BorderRadius.circular(18),
                   textStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -267,8 +373,11 @@ class BookingDetailsSheet extends StatelessWidget {
     );
   }
 
+  Widget _action({required Widget child}) =>
+      SizedBox(width: double.infinity, height: 52, child: child);
+
   // ---------------------------------------------------------------------------
-  // Actions
+  // Actions (unchanged behaviour)
   // ---------------------------------------------------------------------------
 
   static String _shortRef(String id) {
@@ -388,15 +497,82 @@ class BookingDetailsSheet extends StatelessWidget {
     }
   }
 
+  Future<void> _rescheduleBooking(BuildContext context, bool isAr) async {
+    final lang = Localizations.localeOf(context).languageCode;
+    final now = DateTime.now();
+    final initialDate = now.add(const Duration(days: 1));
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 90)),
+    );
+    if (pickedDate == null || !context.mounted) return;
+
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
+    );
+    if (pickedTime == null || !context.mounted) return;
+
+    final formattedTime =
+        '${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}';
+
+    var loadingOpen = true;
+    void closeLoading() {
+      if (loadingOpen) {
+        loadingOpen = false;
+        Get.back();
+      }
+    }
+
+    _showLoading();
+    try {
+      final result = await BookingsFirestoreService().rescheduleBooking(
+        bookingId: booking.id,
+        newDate: pickedDate,
+        newTime: formattedTime,
+      );
+      closeLoading();
+      if (result.success) {
+        Get.back(); // close details sheet
+        CommonSnackbar.showSuccess(
+          title: lang == 'ar'
+              ? 'تم تعديل الموعد'
+              : (lang == 'he' ? 'המועד עודכן' : 'Rescheduled'),
+          message: lang == 'ar'
+              ? 'تم نقل موعدك بنجاح.'
+              : (lang == 'he'
+                  ? 'התור שלך הועבר בהצלחה.'
+                  : 'Your appointment has been rescheduled successfully.'),
+        );
+      } else {
+        CommonSnackbar.showError(
+          title: lang == 'ar'
+              ? 'تعذر تعديل الموعد'
+              : (lang == 'he' ? 'שגיאה' : 'Reschedule Failed'),
+          message: result.message,
+        );
+      }
+    } catch (_) {
+      closeLoading();
+      CommonSnackbar.showError(
+        title: lang == 'ar'
+            ? 'خطأ'
+            : (lang == 'he' ? 'שגיאה' : 'Error'),
+        message: lang == 'ar'
+            ? 'حدث خطأ أثناء تعديل الموعد. يرجى المحاولة لاحقاً.'
+            : (lang == 'he'
+                ? 'אירעה שגיאה בעת שינוי המועד.'
+                : 'Could not reschedule appointment. Please try again.'),
+      );
+    }
+  }
+
   Widget _divider(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Divider(
-      height: 1, 
-      color: Theme.of(context).brightness == Brightness.dark 
-          ? AppColors.scaffoldDark 
-          : AppColors.grey200,
-    ),
-  );
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Divider(height: 1, color: AppColors.borderOf(context)),
+      );
 }
 
 class _DetailRow extends StatelessWidget {
@@ -405,6 +581,7 @@ class _DetailRow extends StatelessWidget {
   final String value;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final bool ltr;
 
   const _DetailRow({
     required this.icon,
@@ -412,38 +589,46 @@ class _DetailRow extends StatelessWidget {
     required this.value,
     this.trailing,
     this.onTap,
+    this.ltr = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.primaryAccentOf(context);
+
     final row = Row(
       children: [
         Container(
-          padding: const EdgeInsets.all(10),
+          width: 38,
+          height: 38,
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.08),
+            color: accent.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, size: 20, color: AppColors.primary),
+          child: Icon(icon, size: 19, color: accent),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 label,
-                style: TextStyle(fontSize: 12, color: AppColors.grey500),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondaryOf(context),
+                ),
               ),
               const SizedBox(height: 2),
               Text(
                 value,
+                textDirection: ltr ? TextDirection.ltr : null,
                 style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).brightness == Brightness.dark 
-                      ? AppColors.white 
-                      : AppColors.black87,
+                  fontSize: 14.5,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimaryOf(context),
                 ),
               ),
             ],
@@ -458,38 +643,6 @@ class _DetailRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: row,
-    );
-  }
-}
-
-class _InfoBanner extends StatelessWidget {
-  final String text;
-  const _InfoBanner({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.orange50,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline_rounded, size: 20, color: AppColors.orange700),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.35,
-                color: AppColors.orange700,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

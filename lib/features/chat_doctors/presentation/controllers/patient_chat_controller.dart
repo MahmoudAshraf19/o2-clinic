@@ -8,8 +8,11 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/errors/error_ui.dart';
 import '../../../../core/routes/app_routes.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/utils/media_compressor.dart';
+import '../../../../core/utils/permission_helper.dart';
 import '../../../chat_support/presentation/controllers/support_chat_controller.dart'
     show PendingAttachment;
 import '../../../chat_support/data/models/chat_support_model.dart';
@@ -18,7 +21,7 @@ import '../../../profile/presentation/controllers/dashboard_profile_controller.d
 import '../../data/models/doctor_chat_model.dart';
 import '../../data/services/doctor_chat_service.dart';
 
-class PatientChatController extends GetxController {
+class PatientChatController extends GetxController with WidgetsBindingObserver {
   final DoctorChatService service;
   final DoctorModel doctor;
 
@@ -29,6 +32,7 @@ class PatientChatController extends GetxController {
   final RxBool isSending = false.obs;
   final RxString currentText = ''.obs;
   final Rxn<PendingAttachment> pendingAttachment = Rxn<PendingAttachment>();
+  final Rxn<ChatReplyInfo> activeReply = Rxn<ChatReplyInfo>();
   final RxList<DoctorChatMessage> uploadingItems = <DoctorChatMessage>[].obs;
   final RxBool isCompressing = false.obs;
   final RxBool isRecording = false.obs;
@@ -44,9 +48,13 @@ class PatientChatController extends GetxController {
   StreamSubscription<List<DoctorChatMessage>>? _messagesSub;
   Timer? _recordTimer;
   DateTime? _recordStartedAt;
-  bool get isAuthenticated => true;
+  bool get isAuthenticated {
+    final u = FirebaseAuth.instance.currentUser;
+    return u != null && !u.isAnonymous;
+  }
 
-  String get patientId => FirebaseAuth.instance.currentUser?.uid ?? '';
+  String get patientId =>
+      isAuthenticated ? (FirebaseAuth.instance.currentUser?.uid ?? '') : '';
   String get roomId {
     final List<String> ids = [patientId, doctor.id];
     ids.sort();
@@ -56,6 +64,7 @@ class PatientChatController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    WidgetsBinding.instance.addObserver(this);
     textController.addListener(() {
       currentText.value = textController.text;
     });
@@ -70,12 +79,29 @@ class PatientChatController extends GetxController {
     }
 
     isLoading.value = true;
+    NotificationService.instance.activeChatRoomId = roomId;
+    unawaited(service.setActiveInChat(roomId, isDoctor: false, active: true));
+    unawaited(
+      NotificationService.instance.markChatNotificationRead(
+        'chat_${patientId}_$roomId',
+      ),
+    );
 
-    _messagesSub = service.watchMessages(roomId).listen((data) {
-      messages.assignAll(data);
-      isLoading.value = false;
-      _scrollToBottom(false);
-    });
+    _messagesSub = service.watchMessages(roomId).listen(
+      (data) {
+        messages.assignAll(data);
+        isLoading.value = false;
+        _scrollToBottom(false);
+      },
+      onError: (Object error, StackTrace stack) {
+        isLoading.value = false;
+        ErrorPresenter.showSnackbar(
+          error,
+          feature: 'patient_chat',
+          operation: 'watch_messages',
+        );
+      },
+    );
   }
 
   Future<void> sendMessage() async {
@@ -129,7 +155,9 @@ class PatientChatController extends GetxController {
   Future<void> pickImage() async {
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 85,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 78,
     );
     if (file == null) return;
     final bytes = kIsWeb ? await file.readAsBytes() : null;
@@ -169,7 +197,10 @@ class PatientChatController extends GetxController {
     }
 
     final hasPermission = await _recorder.hasPermission();
-    if (!hasPermission) return;
+    if (!hasPermission) {
+      await PermissionHelper.showMicrophoneDenied();
+      return;
+    }
 
     String filePath = '';
     if (!kIsWeb) {
@@ -191,6 +222,7 @@ class PatientChatController extends GetxController {
 
   Future<void> stopVoiceRecording() async {
     final path = await _recorder.stop();
+    await PermissionHelper.restorePlaybackAudioSession();
     _stopRecordTimer();
     isRecording.value = false;
 
@@ -326,7 +358,39 @@ class PatientChatController extends GetxController {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (patientId.isEmpty) return;
+    if (state == AppLifecycleState.resumed) {
+      NotificationService.instance.activeChatRoomId = roomId;
+      unawaited(service.setActiveInChat(roomId, isDoctor: false, active: true));
+      unawaited(
+        NotificationService.instance.markChatNotificationRead(
+          'chat_${patientId}_$roomId',
+        ),
+      );
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      if (NotificationService.instance.activeChatRoomId == roomId) {
+        NotificationService.instance.activeChatRoomId = null;
+      }
+      unawaited(
+        service.setActiveInChat(roomId, isDoctor: false, active: false),
+      );
+    }
+  }
+
+  @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (NotificationService.instance.activeChatRoomId == roomId) {
+      NotificationService.instance.activeChatRoomId = null;
+    }
+    if (patientId.isNotEmpty) {
+      unawaited(
+        service.setActiveInChat(roomId, isDoctor: false, active: false),
+      );
+    }
     _messagesSub?.cancel();
     _stopRecordTimer();
     textController.dispose();

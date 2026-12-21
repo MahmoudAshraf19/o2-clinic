@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:o2_clinic/common/widgets/common_avatar.dart';
 import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -238,8 +238,10 @@ class NextPatientWidget extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(
-                        Icons.chevron_right_rounded,
+                      Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.chevron_left_rounded
+                            : Icons.chevron_right_rounded,
                         color: AppColors.grey,
                         size: 16,
                       ),

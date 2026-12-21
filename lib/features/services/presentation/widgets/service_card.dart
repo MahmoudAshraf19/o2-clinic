@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
 import 'package:get/get.dart';
+import '../../../../core/motion/app_transitions.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/models/fs_specialized_service_model.dart';
@@ -31,9 +32,9 @@ class ServiceCard extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         if (department.id.toLowerCase() == 'medical_device') {
-          Get.to(
+          O2Nav.to(
             () => const MedicalDevicesScreen(),
-            transition: Transition.rightToLeftWithFade,
+            type: O2TransitionType.fadeScale,
           );
           return;
         }

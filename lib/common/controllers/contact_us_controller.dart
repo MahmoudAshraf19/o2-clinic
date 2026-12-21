@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import '../../features/contact_us/data/services/contact_us_firestore_service.dart';
@@ -9,6 +10,7 @@ class ContactUsController extends GetxController {
   final Rx<ContactUsModel?> contactUsData = Rx<ContactUsModel?>(null);
   final RxBool isLoading = true.obs;
   final RxString error = ''.obs;
+  StreamSubscription? _sub;
 
   @override
   void onInit() {
@@ -17,7 +19,8 @@ class ContactUsController extends GetxController {
   }
 
   void _fetchContactUsData() {
-    _service.watchContactUsData().listen(
+    _sub?.cancel();
+    _sub = _service.watchContactUsData().listen(
       (data) {
         contactUsData.value = data;
         isLoading.value = false;
@@ -28,6 +31,12 @@ class ContactUsController extends GetxController {
         error.value = 'Failed to load contact info';
       },
     );
+  }
+
+  @override
+  void onClose() {
+    _sub?.cancel();
+    super.onClose();
   }
 
   String getLocalizedText(

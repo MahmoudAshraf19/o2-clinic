@@ -391,7 +391,7 @@ class DoctorEditProfileScreen extends StatelessWidget {
     return Row(
       children: [
         Stack(
-          alignment: Alignment.bottomRight,
+          alignment: AlignmentDirectional.bottomEnd,
           children: [
             Obx(
               () => CommonAvatar(

@@ -15,6 +15,9 @@ class DoctorChatRoom {
   final String lastSenderId;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? lastMessageAt;
+  final int unreadByPatient;
+  final int unreadByDoctor;
 
   const DoctorChatRoom({
     required this.id,
@@ -29,19 +32,36 @@ class DoctorChatRoom {
     required this.lastSenderId,
     required this.createdAt,
     required this.updatedAt,
+    this.lastMessageAt,
+    this.unreadByPatient = 0,
+    this.unreadByDoctor = 0,
   });
 
   String get displayLastMessage {
-    if (lastMessage.isNotEmpty) return lastMessage;
+    final trimmed = lastMessage.trim();
+    if (trimmed.isNotEmpty) return trimmed;
 
     return switch (lastMessageKind) {
-      'image' => 'Photo',
-      'video' => 'Video',
-      'voice' => 'Voice note',
-      'options' => 'Options',
-      'typing' => 'Typing...',
-      _ => 'Tap to start chat',
+      'image' => '__ATTACHMENT_PHOTO__',
+      'video' => '__ATTACHMENT_VIDEO__',
+      'voice' => '__ATTACHMENT_VOICE__',
+      'options' => '__ATTACHMENT_MESSAGE__',
+      _ => '__TAP_TO_START__',
     };
+  }
+
+  static DateTime? _parseNullableTime(dynamic value) {
+    if (value == null) return null;
+    if (value is Timestamp) return value.toDate();
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    if (value is num) return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+    if (value is String) return DateTime.tryParse(value);
+    return null;
+  }
+
+  static int _parseInt(dynamic value) {
+    final n = value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+    return n < 0 ? 0 : n;
   }
 
   factory DoctorChatRoom.fromDoc(String id, Map<String, dynamic>? data) {
@@ -59,28 +79,35 @@ class DoctorChatRoom {
         lastSenderId: '',
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
+        lastMessageAt: null,
+        unreadByPatient: 0,
+        unreadByDoctor: 0,
       );
     }
 
-    DateTime parseTime(dynamic value) {
-      if (value is Timestamp) return value.toDate();
-      if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
-      return DateTime.now();
-    }
+    final parsedCreatedAt = _parseNullableTime(data['createdAt']);
+    final parsedUpdatedAt =
+        _parseNullableTime(data['lastMessageAt']) ??
+        _parseNullableTime(data['updatedAt']) ??
+        parsedCreatedAt;
 
     return DoctorChatRoom(
       id: id,
-      customerId: (data['customerId'] ?? '').toString(),
+      customerId: (data['customerId'] ?? data['patientId'] ?? '').toString(),
       customerName: (data['customerName'] ?? '').toString(),
       customerProfileImage: (data['customerProfileImage'] ?? '').toString(),
       doctorId: (data['doctorId'] ?? '').toString(),
       doctorName: (data['doctorName'] ?? '').toString(),
       doctorProfileImage: (data['doctorProfileImage'] ?? '').toString(),
-      lastMessage: (data['lastMessage'] ?? '').toString(),
+      lastMessage: (data['lastMessage'] ?? data['lastMessageText'] ?? '')
+          .toString(),
       lastMessageKind: (data['lastMessageKind'] ?? 'text').toString(),
       lastSenderId: (data['lastSenderId'] ?? '').toString(),
-      createdAt: parseTime(data['createdAt']),
-      updatedAt: parseTime(data['updatedAt']),
+      createdAt: parsedCreatedAt ?? DateTime.now(),
+      updatedAt: parsedUpdatedAt ?? DateTime.now(),
+      lastMessageAt: parsedUpdatedAt,
+      unreadByPatient: _parseInt(data['unreadByPatient']),
+      unreadByDoctor: _parseInt(data['unreadByDoctor']),
     );
   }
 }

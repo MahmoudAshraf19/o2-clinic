@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:get/get.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../../core/motion/app_transitions.dart';
 import '../../../services/data/models/department_model.dart';
 import '../../../services/data/services/fs_specialized_cache.dart';
 import '../../../services/data/services/fs_services_firestore_service.dart';
@@ -83,22 +84,24 @@ class BookingController extends GetxController {
     final type = _getServiceType(service);
 
     if (type == 'medical_device') {
-      Get.to(
+      O2Nav.to(
         () => const MedicalDevicesScreen(),
-        transition: Transition.rightToLeftWithFade,
-        duration: const Duration(milliseconds: 350),
+        type: O2TransitionType.fadeScale,
       );
       return;
     }
 
     if (type == 'radiology') {
-      Get.to(() => const RadiologyServicesScreen());
+      O2Nav.to(
+        () => const RadiologyServicesScreen(),
+        type: O2TransitionType.fadeScale,
+      );
       return;
     }
 
     if (type == 'specialized') {
       await SpecializedCache.getData(); // warmup
-      Get.to(
+      O2Nav.to(
         () => DepartmentDoctorScreen(
           department: DepartmentModel(
             id: 'specialized_root',
@@ -110,8 +113,7 @@ class BookingController extends GetxController {
           ),
           serviceType: 'specialized',
         ),
-        transition: Transition.rightToLeftWithFade,
-        duration: const Duration(milliseconds: 350),
+        type: O2TransitionType.fadeScale,
       );
       return;
     }
@@ -162,19 +164,17 @@ class BookingController extends GetxController {
         price: service.price, // Mapped correctly
       );
 
-      Get.to(
+      O2Nav.to(
         () => CosmeticBookingScreen(model: directModel),
-        transition: Transition.rightToLeftWithFade,
-        duration: const Duration(milliseconds: 350),
+        type: O2TransitionType.fadeScale,
       );
       return;
     }
 
     // cosmetic
-    Get.to(
+    O2Nav.to(
       () => const CosmeticServicesScreen(),
-      transition: Transition.rightToLeftWithFade,
-      duration: const Duration(milliseconds: 350),
+      type: O2TransitionType.fadeScale,
     );
   }
 

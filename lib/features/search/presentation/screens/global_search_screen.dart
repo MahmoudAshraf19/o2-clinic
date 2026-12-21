@@ -1,19 +1,21 @@
-import '../../../../../../common/widgets/common_text_field.dart';
-import '../../../../../../common/widgets/common_button.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
+import 'package:o2_clinic/common/widgets/common_empty_state.dart';
+import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
+import 'package:o2_clinic/common/widgets/common_text_field.dart';
+import 'package:o2_clinic/core/motion/app_transitions.dart';
+import 'package:o2_clinic/core/routes/app_routes.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/theme/app_tokens.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
 
-import '../../../../../../core/routes/app_routes.dart';
-import '../../../../../../core/theme/app_colors.dart';
-import '../../../../../../core/theme/app_fonts.dart';
-
-import '../../../doctors/presentation/screens/all_doctor_profile_page.dart';
 import '../../../booking/presentation/screens/cosmetic_booking_screen.dart';
 import '../../../booking/presentation/screens/radiology_profile_screen.dart';
-
+import '../../../doctors/presentation/screens/all_doctor_profile_page.dart';
 import '../controllers/global_search_controller.dart';
 import '../widgets/search_result_tile.dart';
-import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 
 class GlobalSearchScreen extends StatelessWidget {
   const GlobalSearchScreen({super.key});
@@ -21,44 +23,51 @@ class GlobalSearchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = Get.put(GlobalSearchController());
-    final isAr = Get.locale?.languageCode == 'ar';
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.white,
+        backgroundColor: AppColors.surfaceOf(context),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
-        leadingWidth: 54,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary,
-              size: 20,
-            ),
-            onPressed: () => Get.back(),
+        automaticallyImplyLeading: false,
+        titleSpacing: AppSpacing.md,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: AppColors.borderOf(context),
           ),
         ),
-        title: CommonTextField(
-          controller: controller.textController,
-          autofocus: true,
-          onChanged: controller.onSearchChanged,
-          onSubmitted: controller.submitSearch,
-          hint: isAr
-              ? 'ابحث عن طبيب، قسم، تجميل، أو أشعة...'
-              : 'Search doctors, specialties, cosmetics...',
-          type: CommonTextFieldType.search,
-          showBorder: false,
-          filled: false,
+        title: Row(
+          children: [
+            O2BackButton(onTap: () => Get.back()),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: CommonTextField(
+                controller: controller.textController,
+                autofocus: true,
+                onChanged: controller.onSearchChanged,
+                onSubmitted: controller.submitSearch,
+                hint: l10n.globalSearchHint,
+                type: CommonTextFieldType.search,
+                showBorder: false,
+                filled: false,
+              ),
+            ),
+          ],
         ),
         actions: [
           Obx(() {
             if (controller.query.value.isNotEmpty) {
               return IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
-                  color: AppColors.textSecondary,
+                  color: AppColors.textSecondaryOf(context),
                   size: 20,
                 ),
                 onPressed: () {
@@ -71,15 +80,20 @@ class GlobalSearchScreen extends StatelessWidget {
           }),
         ],
       ),
-      body: Obx(() {
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: Obx(() {
         if (controller.isLoading.value) {
-          return const Center(
-            child: CommonLoadingIndicator(color: AppColors.primary),
+          return Center(
+            child: CommonLoadingIndicator(
+              color: AppColors.primaryAccentOf(context),
+            ),
           );
         }
 
         if (controller.query.value.isEmpty) {
-          return _buildRecentSearches(controller, isAr);
+          return _buildRecentSearches(context, controller, l10n);
         }
 
         final hasResults =
@@ -89,249 +103,219 @@ class GlobalSearchScreen extends StatelessWidget {
             controller.filteredCosmetics.isNotEmpty;
 
         if (!hasResults) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.search_off_rounded,
-                  size: 80,
-                  color: AppColors.border.withValues(alpha: 0.8),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  isAr ? 'لا توجد نتائج' : 'No results found',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
+          return CommonEmptyState(
+            icon: Icons.search_off_rounded,
+            title: l10n.noResultsFound,
           );
         }
 
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           children: [
             if (controller.filteredDoctors.isNotEmpty) ...[
-              _buildSectionHeader(isAr ? 'الأطباء' : 'Doctors'),
-              ...controller.filteredDoctors.map(
-                (d) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+              _buildSectionHeader(context, l10n.doctors),
+              ...controller.filteredDoctors.map((d) {
+                final doctorName = d.name(lang);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: SearchResultTile(
-                    title: isAr ? d.nameAr : d.nameEn,
+                    title: doctorName,
                     subtitle: d.specialty,
                     imageUrl: d.image,
                     icon: Icons.person_rounded,
                     onTap: () {
-                      controller.submitSearch(isAr ? d.nameAr : d.nameEn);
-                      Get.to(() => DoctorProfilePage(doctor: d));
+                      controller.submitSearch(doctorName);
+                      O2Nav.to(
+                        () => DoctorProfilePage(doctor: d),
+                        type: O2TransitionType.fadeScale,
+                      );
                     },
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                );
+              }),
+              const SizedBox(height: AppSpacing.md),
             ],
-
             if (controller.filteredSpecialties.isNotEmpty) ...[
-              _buildSectionHeader(isAr ? 'التخصصات والأقسام' : 'Specialties'),
-              ...controller.filteredSpecialties.map(
-                (s) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+              _buildSectionHeader(context, l10n.specialties),
+              ...controller.filteredSpecialties.map((s) {
+                final term = s.getLocalizedName(lang);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: SearchResultTile(
-                    title: s.getLocalizedName(Get.locale?.languageCode ?? 'en'),
-                    subtitle: isAr ? 'قسم طبي' : 'Medical Department',
+                    title: term,
+                    subtitle: l10n.medicalDepartment,
                     imageUrl: s.image,
                     icon: Icons.medical_services_rounded,
                     onTap: () {
-                      final term = s.getLocalizedName(
-                        Get.locale?.languageCode ?? 'en',
-                      );
                       controller.submitSearch(term);
                       Get.toNamed(AppRoutes.departmentDoctors, arguments: s);
                     },
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                );
+              }),
+              const SizedBox(height: AppSpacing.md),
             ],
-
             if (controller.filteredRadiology.isNotEmpty) ...[
-              _buildSectionHeader(
-                isAr ? 'الأشعة والتصوير الطبي' : 'Radiology Services',
-              ),
-              ...controller.filteredRadiology.map(
-                (r) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+              _buildSectionHeader(context, l10n.radiologyServices),
+              ...controller.filteredRadiology.map((r) {
+                final radName = r.getName(lang);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: SearchResultTile(
-                    title: r.getName(Get.locale?.languageCode ?? 'en'),
-                    subtitle: isAr ? 'خدمة أشعة' : 'Radiology Service',
+                    title: radName,
+                    subtitle: l10n.radiologyService,
                     icon: Icons.personal_injury_rounded,
                     onTap: () {
-                      controller.submitSearch(
-                        r.getName(Get.locale?.languageCode ?? 'en'),
+                      controller.submitSearch(radName);
+                      O2Nav.to(
+                        () => RadiologyProfileScreen(service: r),
+                        type: O2TransitionType.fadeScale,
                       );
-                      Get.to(() => RadiologyProfileScreen(service: r));
                     },
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                );
+              }),
+              const SizedBox(height: AppSpacing.md),
             ],
-
             if (controller.filteredCosmetics.isNotEmpty) ...[
-              _buildSectionHeader(
-                isAr ? 'الخدمات التجميلية' : 'Cosmetic Services',
-              ),
-              ...controller.filteredCosmetics.map(
-                (c) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+              _buildSectionHeader(context, l10n.cosmeticServices),
+              ...controller.filteredCosmetics.map((c) {
+                final cosName = c.getName(lang);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: SearchResultTile(
-                    title: c.getName(Get.locale?.languageCode ?? 'en'),
-                    subtitle: isAr ? 'خدمة تجميل' : 'Cosmetic Service',
+                    title: cosName,
+                    subtitle: l10n.cosmeticService,
                     icon: Icons.face_retouching_natural_rounded,
                     onTap: () {
-                      controller.submitSearch(
-                        c.getName(Get.locale?.languageCode ?? 'en'),
+                      controller.submitSearch(cosName);
+                      O2Nav.to(
+                        () => CosmeticBookingScreen(model: c),
+                        type: O2TransitionType.fadeScale,
                       );
-                      Get.to(() => CosmeticBookingScreen(model: c));
                     },
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                );
+              }),
+              const SizedBox(height: AppSpacing.md),
             ],
           ],
         );
-      }),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12, left: 4, right: 4),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w900,
-          color: AppColors.primary,
+          }),
         ),
       ),
     );
   }
 
-  Widget _buildRecentSearches(GlobalSearchController controller, bool isAr) {
+  Widget _buildSectionHeader(BuildContext context, String title) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        bottom: AppSpacing.sm,
+        start: AppSpacing.xxs,
+        end: AppSpacing.xxs,
+      ),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppColors.primaryAccentOf(context),
+            ),
+      ),
+    );
+  }
+
+  Widget _buildRecentSearches(
+    BuildContext context,
+    GlobalSearchController controller,
+    AppLocalizations l10n,
+  ) {
     if (controller.recentSearches.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.search_rounded,
-              size: 80,
-              color: AppColors.border.withValues(alpha: 0.5),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isAr
-                  ? 'ابحث عن أي شيء في العيادة'
-                  : 'Search for anything in the clinic',
-              style: TextStyle(
-                fontFamily: AppFonts.inter,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary.withValues(alpha: 0.8),
-              ),
-            ),
-          ],
-        ),
+      return CommonEmptyState(
+        icon: Icons.search_rounded,
+        title: l10n.searchClinicPrompt,
       );
     }
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              isAr ? 'عمليات البحث الأخيرة' : 'Recent Searches',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
+              l10n.recentSearches,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
             ),
             CommonButton(
               onPressed: controller.clearRecentSearches,
-              text: isAr ? 'مسح الكل' : 'Clear All',
+              text: l10n.clearAll,
               type: CommonButtonType.text,
               padding: EdgeInsets.zero,
-              width: 50,
-              height: 30,
-              textStyle: const TextStyle(
-                fontFamily: AppFonts.inter,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.error,
-              ),
+              foregroundColor: AppColors.error,
+              textStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         Wrap(
-          spacing: 8,
+          spacing: AppSpacing.xs,
           runSpacing: 10,
           children: controller.recentSearches
-              .map((term) => _buildRecentChip(term, controller))
+              .map((term) => _buildRecentChip(context, term, controller))
               .toList(),
         ),
       ],
     );
   }
 
-  Widget _buildRecentChip(String term, GlobalSearchController controller) {
+  Widget _buildRecentChip(
+    BuildContext context,
+    String term,
+    GlobalSearchController controller,
+  ) {
     return InkWell(
       onTap: () {
         controller.textController.text = term;
         controller.onSearchChanged(term);
       },
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: AppRadius.pillAll,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.surfaceContainer,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.3)),
+          color: AppColors.elevatedSurfaceOf(context),
+          borderRadius: AppRadius.pillAll,
+          border: Border.all(color: AppColors.borderOf(context)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.history_rounded,
               size: 14,
-              color: AppColors.textSecondary,
+              color: AppColors.textSecondaryOf(context),
             ),
             const SizedBox(width: 6),
             Text(
               term,
-              style: const TextStyle(
-                fontFamily: AppFonts.inter,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.xs),
             GestureDetector(
               onTap: () => controller.removeRecentSearch(term),
-              child: const Icon(
+              child: Icon(
                 Icons.close_rounded,
                 size: 14,
-                color: AppColors.textSecondary,
+                color: AppColors.textSecondaryOf(context),
               ),
             ),
           ],

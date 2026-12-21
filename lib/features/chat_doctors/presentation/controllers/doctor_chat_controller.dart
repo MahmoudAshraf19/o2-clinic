@@ -7,14 +7,17 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/errors/error_ui.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/utils/media_compressor.dart';
+import '../../../../core/utils/permission_helper.dart';
 import '../../../chat_support/presentation/controllers/support_chat_controller.dart'
     show PendingAttachment;
 import '../../../chat_support/data/models/chat_support_model.dart';
 import '../../data/models/doctor_chat_model.dart';
 import '../../data/services/doctor_chat_service.dart';
 
-class DoctorChatController extends GetxController {
+class DoctorChatController extends GetxController with WidgetsBindingObserver {
   final DoctorChatService service;
   final DoctorChatRoom room;
 
@@ -25,6 +28,7 @@ class DoctorChatController extends GetxController {
   final RxBool isSending = false.obs;
   final RxString currentText = ''.obs;
   final Rxn<PendingAttachment> pendingAttachment = Rxn<PendingAttachment>();
+  final Rxn<ChatReplyInfo> activeReply = Rxn<ChatReplyInfo>();
   final RxList<DoctorChatMessage> uploadingItems = <DoctorChatMessage>[].obs;
   final RxBool isCompressing = false.obs;
   final RxBool isRecording = false.obs;
@@ -49,6 +53,7 @@ class DoctorChatController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    WidgetsBinding.instance.addObserver(this);
     textController.addListener(() {
       currentText.value = textController.text;
     });
@@ -57,11 +62,28 @@ class DoctorChatController extends GetxController {
 
   void _bootstrap() {
     isLoading.value = true;
-    _messagesSub = service.watchMessages(roomId).listen((data) {
-      messages.assignAll(data);
-      isLoading.value = false;
-      _scrollToBottom(false);
-    });
+    NotificationService.instance.activeChatRoomId = roomId;
+    unawaited(service.setActiveInChat(roomId, isDoctor: true, active: true));
+    unawaited(
+      NotificationService.instance.markChatNotificationRead(
+        'chat_${doctorId}_$roomId',
+      ),
+    );
+    _messagesSub = service.watchMessages(roomId).listen(
+      (data) {
+        messages.assignAll(data);
+        isLoading.value = false;
+        _scrollToBottom(false);
+      },
+      onError: (Object error, StackTrace stack) {
+        isLoading.value = false;
+        ErrorPresenter.showSnackbar(
+          error,
+          feature: 'doctor_chat',
+          operation: 'watch_messages',
+        );
+      },
+    );
   }
 
   Future<void> sendMessage() async {
@@ -109,7 +131,9 @@ class DoctorChatController extends GetxController {
   Future<void> pickImage() async {
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 85,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 78,
     );
     if (file == null) return;
     final bytes = kIsWeb ? await file.readAsBytes() : null;
@@ -149,7 +173,10 @@ class DoctorChatController extends GetxController {
     }
 
     final hasPermission = await _recorder.hasPermission();
-    if (!hasPermission) return;
+    if (!hasPermission) {
+      await PermissionHelper.showMicrophoneDenied();
+      return;
+    }
 
     String filePath = '';
     if (!kIsWeb) {
@@ -171,6 +198,7 @@ class DoctorChatController extends GetxController {
 
   Future<void> stopVoiceRecording() async {
     final path = await _recorder.stop();
+    await PermissionHelper.restorePlaybackAudioSession();
     _stopRecordTimer();
     isRecording.value = false;
 
@@ -305,7 +333,32 @@ class DoctorChatController extends GetxController {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      NotificationService.instance.activeChatRoomId = roomId;
+      unawaited(service.setActiveInChat(roomId, isDoctor: true, active: true));
+      unawaited(
+        NotificationService.instance.markChatNotificationRead(
+          'chat_${doctorId}_$roomId',
+        ),
+      );
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      if (NotificationService.instance.activeChatRoomId == roomId) {
+        NotificationService.instance.activeChatRoomId = null;
+      }
+      unawaited(service.setActiveInChat(roomId, isDoctor: true, active: false));
+    }
+  }
+
+  @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (NotificationService.instance.activeChatRoomId == roomId) {
+      NotificationService.instance.activeChatRoomId = null;
+    }
+    unawaited(service.setActiveInChat(roomId, isDoctor: true, active: false));
     _messagesSub?.cancel();
     _stopRecordTimer();
     textController.dispose();

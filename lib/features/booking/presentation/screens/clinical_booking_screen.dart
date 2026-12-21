@@ -1,25 +1,34 @@
-import 'dart:ui';
-import 'package:o2_clinic/l10n/app_localizations.dart';
-import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
-import 'package:intl/intl.dart';
-
-import 'package:flutter/material.dart';
-import 'package:o2_clinic/common/widgets/common_snackbar.dart';
-import '../../../../common/widgets/common_button.dart';
-import 'package:get/get.dart';
-
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
-import '../../../../common/models/fs_doctor_model.dart';
-import '../controllers/clinical_booking_controller.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../../../chat_support/presentation/widgets/support_chat_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:intl/intl.dart';
+import 'package:o2_clinic/common/models/fs_doctor_model.dart';
+import 'package:o2_clinic/common/widgets/common_avatar.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
+import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
+import 'package:o2_clinic/features/booking/presentation/controllers/clinical_booking_controller.dart';
+import 'package:o2_clinic/features/chat_support/presentation/widgets/support_chat_widgets.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
+
 import 'confirm_booking_screen.dart';
+
+String _tr(BuildContext context, String ar, String en, String he) {
+  final lang = Localizations.localeOf(context).languageCode;
+  if (lang == 'ar') return ar;
+  if (lang == 'he') return he;
+  return en;
+}
 
 class ClinicalBookingScreen extends StatelessWidget {
   final DoctorModel doctor;
 
   const ClinicalBookingScreen({super.key, required this.doctor});
+
+  static const _green = Color(0xFF22C55E);
+  static const _amber = Color(0xFFFFB400);
+  static const _red = Color(0xFFEF4444);
 
   @override
   Widget build(BuildContext context) {
@@ -27,171 +36,228 @@ class ClinicalBookingScreen extends StatelessWidget {
       AppointmentBookingController(doctor),
       tag: doctor.id,
     );
+    final loggedIn = (() { final u = FirebaseAuth.instance.currentUser; return u != null && !u.isAnonymous; })();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            children: [
-              const SizedBox(height: 12),
-              _buildHeader(context),
-              const SizedBox(height: 8),
-              if (FirebaseAuth.instance.currentUser == null) ...[
-                const Spacer(),
-                SupportAuthPrompt(),
-                const Spacer(),
-              ] else ...[
-                Expanded(
-                  child: ListView(
-                    children: [
-                      _doctorCard(context),
-                      const SizedBox(height: 24),
-                      _daysSection(context, controller),
-                      const SizedBox(height: 32),
-                      _timeSection(context, controller),
-                    ],
-                  ),
-                ),
-                _bookButton(context, controller),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        GestureDetector(
-          onTap: () => Get.back(),
-          child: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: (Theme.of(context).brightness == Brightness.dark
-                  ? AppColors.transparent
-                  : AppColors.surface),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 18,
-              color: AppColors.primary,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+        child: Column(
           children: [
-            Text(
-              AppLocalizations.of(context)!.booking,
-              style: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-                fontFamily: AppFonts.dancingScript,
-                letterSpacing: 0.4,
-                height: 1,
-              ),
+            _header(context),
+            Expanded(
+              child: loggedIn
+                  ? ListView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                      children: [
+                        _Reveal(delayMs: 0, child: _doctorCard(context)),
+                        const SizedBox(height: 26),
+                        _Reveal(
+                          delayMs: 90,
+                          child: _daysSection(context, controller),
+                        ),
+                        const SizedBox(height: 26),
+                        _timeSection(context, controller),
+                      ],
+                    )
+                  : const Center(child: SupportAuthPrompt()),
             ),
-            const SizedBox(height: 4),
-            Text(
-              AppLocalizations.of(context)!.selectDateTime,
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(context).brightness == Brightness.dark 
-                    ? AppColors.grey400 
-                    : AppColors.textSecondary.withValues(alpha: 0.75),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+            if (loggedIn) _bottomBar(context, controller),
           ],
         ),
-      ],
-    );
-  }
-
-  Widget _doctorAvatar() {
-    final fallback = Image.asset(
-      'assets/images/common/Doctor_avatar.jpg',
-      fit: BoxFit.cover,
-      width: 56,
-      height: 56,
-    );
-
-    if (doctor.image.trim().isEmpty) {
-      return ClipOval(child: fallback);
-    }
-
-    return ClipOval(
-      child: CachedImageWidget(
-        imageUrl: doctor.image,
-        width: 56,
-        height: 56,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }
 
-  Widget _doctorCard(BuildContext context) {
-    final lang = Get.locale?.languageCode ?? 'en';
-    String doctorName = doctor.nameEn;
-    if (lang == 'ar' && doctor.nameAr.isNotEmpty) doctorName = doctor.nameAr;
-    if (lang == 'he' && doctor.nameHe.isNotEmpty) doctorName = doctor.nameHe;
+  // ===========================================================================
+  // Header
+  // ===========================================================================
 
-    String doctorTitle = doctor.titleEn;
-    if (lang == 'ar' && doctor.titleAr.isNotEmpty) doctorTitle = doctor.titleAr;
-    if (lang == 'he' && doctor.titleHe.isNotEmpty) doctorTitle = doctor.titleHe;
+  Widget _header(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
       child: Row(
         children: [
-          _doctorAvatar(),
-          const SizedBox(width: 12),
+          O2BackButton(onTap: () => Get.back()),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  doctorName,
+                  l10n.booking,
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                    color: (Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.white
-                        : AppColors.textPrimary),
+                    fontSize: 25,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.4,
+                    height: 1.1,
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  doctorTitle,
+                  l10n.selectDateTime,
                   style: TextStyle(
-                    color: Theme.of(context).brightness == Brightness.dark 
-                        ? AppColors.grey400 
-                        : AppColors.grey, 
-                    fontSize: 13
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
               ],
             ),
           ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(Icons.event_available_rounded, color: accent, size: 22),
+          ),
         ],
       ),
+    );
+  }
+
+  // ===========================================================================
+  // Doctor card
+  // ===========================================================================
+
+  Widget _doctorCard(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
+    final accent = AppColors.primaryAccentOf(context);
+
+    var name = doctor.nameEn;
+    if (lang == 'ar' && doctor.nameAr.isNotEmpty) name = doctor.nameAr;
+    if (lang == 'he' && doctor.nameHe.isNotEmpty) name = doctor.nameHe;
+
+    var title = doctor.titleEn;
+    if (lang == 'ar' && doctor.titleAr.isNotEmpty) title = doctor.titleAr;
+    if (lang == 'he' && doctor.titleHe.isNotEmpty) title = doctor.titleHe;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(2.5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [accent, accent.withValues(alpha: 0.35)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.surfaceOf(context),
+              ),
+              child: CommonAvatar(
+                size: 56,
+                imageUrl: doctor.image.trim().isEmpty ? null : doctor.image,
+                assetPath: 'assets/images/common/Doctor_avatar.jpg',
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                if (title.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Icon(Icons.verified_rounded, color: accent, size: 24),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // Sections
+  // ===========================================================================
+
+  Widget _sectionTitle(
+    BuildContext context,
+    IconData icon,
+    String text,
+    String step,
+  ) {
+    final accent = AppColors.primaryAccentOf(context);
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, size: 18, color: accent),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+        ),
+        Text(
+          step,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textSecondaryOf(context),
+          ),
+        ),
+      ],
     );
   }
 
@@ -199,102 +265,146 @@ class ClinicalBookingScreen extends StatelessWidget {
     BuildContext context,
     AppointmentBookingController controller,
   ) {
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
+
     return Obx(() {
       final selected = controller.selectedDate.value;
       final dates = controller.availableDates;
+      final now = DateTime.now();
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.calendar_month, color: AppColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                AppLocalizations.of(context)!.availableDays,
-                style: TextStyle(
-                  fontFamily: AppFonts.dancingScript,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 20,
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
+          _sectionTitle(
+            context,
+            Icons.calendar_month_rounded,
+            l10n.availableDays,
+            '1/2',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           if (dates.isEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
+                color: AppColors.surfaceOf(context),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: AppColors.borderOf(context)),
               ),
-              child: Text(
-                AppLocalizations.of(context)!.noAvailableDatesForThis,
-                style: TextStyle(color: AppColors.grey),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.event_busy_rounded,
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.noAvailableDatesForThis,
+                      style: TextStyle(
+                        color: AppColors.textSecondaryOf(context),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             )
           else
             SizedBox(
-              height: 92,
-              child: ListView.builder(
+              height: 104,
+              child: ListView.separated(
                 scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
                 itemCount: dates.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (_, i) {
                   final date = dates[i];
                   final isSelected = selected == date;
+                  final isToday = date.year == now.year &&
+                      date.month == now.month &&
+                      date.day == now.day;
+
+                  final fg = isSelected
+                      ? Colors.white
+                      : AppColors.textPrimaryOf(context);
+                  final sub = isSelected
+                      ? Colors.white.withValues(alpha: 0.8)
+                      : AppColors.textSecondaryOf(context);
 
                   return GestureDetector(
                     onTap: () => controller.selectDate(date),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.only(right: 10),
-                      width: 72,
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      width: 70,
+                      transform: Matrix4.identity()
+                        ..scale(isSelected ? 1.0 : 0.96),
+                      transformAlignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.primary
-                            : (Theme.of(context).brightness == Brightness.dark
-                                  ? Theme.of(context).cardColor
-                                  : AppColors.cardBackground),
-                        borderRadius: BorderRadius.circular(18),
+                        gradient: isSelected
+                            ? LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  AppColors.primary,
+                                  AppColors.primary.withValues(alpha: 0.78),
+                                ],
+                              )
+                            : null,
+                        color: isSelected ? null : AppColors.surfaceOf(context),
+                        borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isSelected
-                              ? AppColors.primary
-                              : AppColors.border,
+                              ? Colors.transparent
+                              : AppColors.borderOf(context),
                         ),
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: AppColors.primary.withValues(
+                                    alpha: 0.32,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ]
+                            : null,
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            DateFormat(
-                              'E',
-                              Get.locale?.languageCode ?? 'en',
-                            ).format(date).toUpperCase(),
+                            DateFormat('MMM', lang).format(date).toUpperCase(),
                             style: TextStyle(
-                              fontSize: 11,
-                              letterSpacing: 1.5,
-                              color: isSelected
-                                  ? AppColors.white
-                                  : (Theme.of(context).brightness == Brightness.dark 
-                                      ? AppColors.grey400 
-                                      : AppColors.grey),
+                              fontSize: 10.5,
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: sub,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${date.day}',
+                            style: TextStyle(
+                              fontSize: 23,
+                              height: 1,
+                              fontWeight: FontWeight.w900,
+                              color: fg,
                             ),
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            "${date.day}",
+                            isToday
+                                ? _tr(context, 'اليوم', 'Today', 'היום')
+                                : DateFormat('E', lang).format(date),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: isSelected
-                                  ? AppColors.white
-                                  : (Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? AppColors.white
-                                        : AppColors.textPrimary),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: sub,
                             ),
                           ),
                         ],
@@ -313,224 +423,208 @@ class ClinicalBookingScreen extends StatelessWidget {
     BuildContext context,
     AppointmentBookingController controller,
   ) {
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
+
     return Obx(() {
-      if (controller.selectedDate.value == null) {
-        return const SizedBox();
-      }
+      final date = controller.selectedDate.value;
+      if (date == null) return const SizedBox.shrink();
 
       final booked = controller.bookedCount;
       final max = controller.maxBookings;
-      final percent = max == 0 ? 0.0 : booked / max;
+      final percent = max == 0 ? 0.0 : (booked / max).clamp(0.0, 1.0);
+      final remaining = (max - booked).clamp(0, max);
+      final isAvailable = max > 0 ? booked < max : true;
 
-      final String selectedTimeStr = controller.selectedTime.value ?? "";
-      final lang = Get.locale?.languageCode ?? 'en';
-      String translatedTime = selectedTimeStr;
+      final timeStr = controller.selectedTime.value ?? '';
+      var translatedTime = timeStr;
       if (lang == 'ar') {
-        translatedTime = translatedTime
-            .replaceAll('AM', 'ص')
-            .replaceAll('PM', 'م');
+        translatedTime =
+            translatedTime.replaceAll('AM', 'ص').replaceAll('PM', 'م');
       } else if (lang == 'he') {
         translatedTime = translatedTime
             .replaceAll('AM', 'לפנה״צ')
             .replaceAll('PM', 'אחה״צ');
       }
 
-      String displayDate = '';
-      if (controller.selectedDate.value != null) {
-        displayDate = DateFormat(
-          'd MMM yyyy',
-          lang,
-        ).format(controller.selectedDate.value!);
-      }
-
-      final bool isAvailable = max > 0 ? booked < max : true;
-      final String percentText = "${(percent * 100).round()}%";
-
-      const Color primary = AppColors.brandBlue;
-      const Color secondary = AppColors.brandBlue;
-      const Color secondaryFixed = AppColors.vibrantCyan;
+      final displayDate = DateFormat('EEEE, d MMM yyyy', lang).format(date);
+      final statusColor =
+          !isAvailable ? _red : (percent < 0.6 ? _green : _amber);
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.schedule, color: AppColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                AppLocalizations.of(context)!.time,
-                style: TextStyle(
-                  fontFamily: AppFonts.dancingScript,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 20,
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          _sectionTitle(context, Icons.schedule_rounded, l10n.time, '2/2'),
+          const SizedBox(height: 14),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 450),
+            duration: const Duration(milliseconds: 420),
             switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              final fade = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOut,
-              );
-              final slide = Tween<Offset>(
-                begin: const Offset(0, 0.06),
-                end: Offset.zero,
-              ).animate(fade);
-
-              return FadeTransition(
-                opacity: fade,
-                child: SlideTransition(position: slide, child: child),
-              );
-            },
-            child: GestureDetector(
-              onTap: () {},
-              child: Builder(
-                builder: (context) {
-                  final screenH = MediaQuery.sizeOf(context).height;
-                  final minH = (screenH * 0.14).clamp(120.0, 160.0);
-
-                  return Container(
-                    key: ValueKey("$selectedTimeStr-$booked-$max"),
-                    constraints: BoxConstraints(minHeight: minH),
-                    padding: const EdgeInsets.all(16),
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.06),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: child,
+              ),
+            ),
+            child: timeStr.trim().isEmpty
+                ? Container(
+                    key: const ValueKey('empty'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      gradient: const LinearGradient(
-                        colors: [primary, secondary],
+                      color: AppColors.surfaceOf(context),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.borderOf(context)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.timer_off_rounded,
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _tr(
+                              context,
+                              'لا يوجد وقت متاح في هذا اليوم.',
+                              'No time available for this day.',
+                              'אין שעה זמינה ביום זה.',
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Container(
+                    key: ValueKey('$timeStr-$booked-$max'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(26),
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
+                        colors: [
+                          AppColors.primary,
+                          AppColors.primary.withValues(alpha: 0.78),
+                        ],
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.28),
+                          blurRadius: 24,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Icon(
+                                Icons.access_time_filled_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
                             Expanded(
-                              child: Row(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
-                                    Icons.schedule,
-                                    size: 20,
-                                    color: AppColors.white70,
+                                  Text(
+                                    translatedTime,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.white,
+                                    ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          translatedTime,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            color: AppColors.white,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (displayDate.isNotEmpty) ...[
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            displayDate,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: AppColors.white.withValues(
-                                                alpha: 0.7,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    displayDate,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.78,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(
-                                  sigmaX: 10,
-                                  sigmaY: 10,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.3),
                                 ),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.white.withValues(
-                                      alpha: 0.2,
-                                    ),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: AppColors.white.withValues(
-                                        alpha: 0.3,
-                                      ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: statusColor,
+                                      shape: BoxShape.circle,
                                     ),
                                   ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: isAvailable
-                                              ? secondaryFixed
-                                              : AppColors.redAccent,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        isAvailable
-                                            ? AppLocalizations.of(
-                                                context,
-                                              )!.available
-                                            : AppLocalizations.of(
-                                                context,
-                                              )!.full,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.white,
-                                        ),
-                                      ),
-                                    ],
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isAvailable ? l10n.available : l10n.full,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 18),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              AppLocalizations.of(context)!.capacityStatus,
+                              l10n.capacityStatus,
                               style: TextStyle(
-                                fontSize: 14,
-                                color: AppColors.white.withValues(alpha: 0.8),
+                                fontSize: 13,
+                                color: Colors.white.withValues(alpha: 0.82),
                               ),
                             ),
                             Text(
-                              percentText,
+                              '${(percent * 100).round()}%',
                               style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
                               ),
                             ),
                           ],
@@ -538,105 +632,204 @@ class ClinicalBookingScreen extends StatelessWidget {
                         const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(999),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final width = constraints.maxWidth * percent;
-
-                              return Stack(
-                                children: [
-                                  Container(
-                                    height: 6,
-                                    color: AppColors.white.withValues(
-                                      alpha: 0.2,
-                                    ),
-                                  ),
-                                  Container(
-                                    height: 6,
-                                    width: width,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.white,
-                                      borderRadius: BorderRadius.circular(999),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppColors.white.withValues(
-                                            alpha: 0.5,
-                                          ),
-                                          blurRadius: 8,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: percent),
+                            duration: const Duration(milliseconds: 700),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, v, _) =>
+                                LinearProgressIndicator(
+                              value: v,
+                              minHeight: 7,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.2),
+                              valueColor:
+                                  const AlwaysStoppedAnimation(Colors.white),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          isAvailable
+                              ? _tr(
+                                  context,
+                                  'متبقي $remaining ${remaining == 1 ? 'مكان' : 'أماكن'}',
+                                  '$remaining ${remaining == 1 ? 'spot' : 'spots'} left',
+                                  'נותרו $remaining מקומות',
+                                )
+                              : _tr(
+                                  context,
+                                  'اكتمل العدد لهذا الموعد',
+                                  'This slot is fully booked',
+                                  'המועד מלא',
+                                ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white.withValues(alpha: 0.9),
                           ),
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
+                  ),
           ),
         ],
       );
     });
   }
 
-  Widget _bookButton(
+  // ===========================================================================
+  // Bottom bar
+  // ===========================================================================
+
+  Widget _bottomBar(
     BuildContext context,
     AppointmentBookingController controller,
   ) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: CommonButton(
-        onPressed: () {
-          try {
-            final date = controller.selectedDate.value;
-            if (date == null) {
-              CommonSnackbar.showError(title: AppLocalizations.of(context)!.selectionRequired, message: AppLocalizations.of(context)!.pleaseSelectDateFirst);
-              return;
-            }
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
+    final accent = AppColors.primaryAccentOf(context);
 
-            final time = controller.selectedTime.value ?? '';
-            if (time.isEmpty) {
-              CommonSnackbar.showError(title: AppLocalizations.of(context)!.selectionRequired, message: AppLocalizations.of(context)!.pleaseSelectTimeFirst);
-              return;
-            }
-
-            final isAvailable = controller.maxBookings > 0
-                ? controller.bookedCount < controller.maxBookings
-                : true;
-
-            if (!isAvailable) {
-              CommonSnackbar.showSuccess(title: AppLocalizations.of(context)!.slotFull, message: AppLocalizations.of(
-                  context,
-                )!.thisSlotHasReachedItsMaximumCapacity);
-              return;
-            }
-
-            Get.to(
-              () => ConfirmBookingScreen(
-                doctor: controller.doctor,
-                selectedDate: date,
-                selectedTime: time,
-                controllerTag: controller.doctor.id,
-              ),
-            );
-          } catch (e, st) {
-            debugPrint("❌ [BookingPage] Error: $e");
-            debugPrint("❌ [BookingPage] StackTrace: $st");
-            CommonSnackbar.showError(title: AppLocalizations.of(context)!.error, message: AppLocalizations.of(context)!.anUnexpectedErrorOccurred);
-          }
-        },
-        text: AppLocalizations.of(context)!.bookAppointment,
-        type: CommonButtonType.primary,
-        backgroundColor: AppColors.primary,
-        borderRadius: BorderRadius.circular(30),
-        height: 55,
-        elevation: 0,
-        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppColors.borderOf(context))),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 20,
+            offset: const Offset(0, -6),
+          ),
+        ],
       ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Obx(() {
+                final date = controller.selectedDate.value;
+                final time = controller.selectedTime.value ?? '';
+                if (date == null) return const SizedBox.shrink();
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.event_rounded, size: 18, color: accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          time.isEmpty
+                              ? DateFormat('d MMM yyyy', lang).format(date)
+                              : '${DateFormat('d MMM', lang).format(date)}  •  $time',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: CommonButton(
+                  onPressed: () {
+                    try {
+                      final date = controller.selectedDate.value;
+                      if (date == null) {
+                        CommonSnackbar.showError(
+                          title: l10n.selectionRequired,
+                          message: l10n.pleaseSelectDateFirst,
+                        );
+                        return;
+                      }
+
+                      final time = controller.selectedTime.value ?? '';
+                      if (time.isEmpty) {
+                        CommonSnackbar.showError(
+                          title: l10n.selectionRequired,
+                          message: l10n.pleaseSelectTimeFirst,
+                        );
+                        return;
+                      }
+
+                      final isAvailable = controller.maxBookings > 0
+                          ? controller.bookedCount < controller.maxBookings
+                          : true;
+
+                      if (!isAvailable) {
+                        CommonSnackbar.showError(
+                          title: l10n.slotFull,
+                          message: l10n.thisSlotHasReachedItsMaximumCapacity,
+                        );
+                        return;
+                      }
+
+                      Get.to(
+                        () => ConfirmBookingScreen(
+                          doctor: controller.doctor,
+                          selectedDate: date,
+                          selectedTime: time,
+                          controllerTag: controller.doctor.id,
+                        ),
+                      );
+                    } catch (e, st) {
+                      debugPrint("❌ [BookingPage] Error: $e");
+                      debugPrint("❌ [BookingPage] StackTrace: $st");
+                      CommonSnackbar.showError(
+                        title: l10n.error,
+                        message: l10n.anUnexpectedErrorOccurred,
+                      );
+                    }
+                  },
+                  icon: Icons.arrow_forward_rounded,
+                  iconSize: 18,
+                  text: l10n.bookAppointment,
+                  type: CommonButtonType.primary,
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  elevation: 0,
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fade + slide-up entrance.
+class _Reveal extends StatelessWidget {
+  final int delayMs;
+  final Widget child;
+
+  const _Reveal({required this.delayMs, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 420 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(0, 22 * (1 - v)), child: child),
+      ),
+      child: child,
     );
   }
 }

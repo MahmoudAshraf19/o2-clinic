@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:o2_clinic/common/widgets/common_snackbar.dart';
 import '../../../../common/widgets/common_button.dart';
@@ -13,8 +14,9 @@ import 'package:flutter/foundation.dart';
 import '../../../../common/controllers/contact_us_controller.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../l10n/app_localizations.dart';
-import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 import 'package:o2_clinic/common/widgets/common_empty_state.dart';
+import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
 
 class OurLocationScreen extends StatefulWidget {
   const OurLocationScreen({super.key});
@@ -31,8 +33,28 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
   final Set<Polyline> _polylines = {};
 
   bool _isDrawingRoute = false;
+  bool _locationPermissionGranted = false;
 
-  final String _googleMapsApiKey = "AIzaSyBNKXPbgmEG6gxOrdVHkqDo1pWQXsRH0Sc";
+  static const String _directionsFunctionUrl =
+      'https://us-central1-o2-clinic-a5631.cloudfunctions.net/getDirectionsRoute';
+
+  static const String _darkMapStyle = '''
+[
+  {"elementType": "geometry", "stylers": [{"color": "#0b1220"}]},
+  {"elementType": "labels.text.fill", "stylers": [{"color": "#94a3b8"}]},
+  {"elementType": "labels.text.stroke", "stylers": [{"color": "#0b1220"}]},
+  {"featureType": "administrative", "elementType": "geometry", "stylers": [{"color": "#24324a"}]},
+  {"featureType": "poi", "elementType": "geometry", "stylers": [{"color": "#131d2e"}]},
+  {"featureType": "poi.park", "elementType": "geometry", "stylers": [{"color": "#112224"}]},
+  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#1b273c"}]},
+  {"featureType": "road", "elementType": "geometry.stroke", "stylers": [{"color": "#24324a"}]},
+  {"featureType": "road.highway", "elementType": "geometry", "stylers": [{"color": "#1e3a5f"}]},
+  {"featureType": "road.highway", "elementType": "geometry.stroke", "stylers": [{"color": "#03458f"}]},
+  {"featureType": "transit", "elementType": "geometry", "stylers": [{"color": "#131d2e"}]},
+  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#07101c"}]},
+  {"featureType": "water", "elementType": "labels.text.fill", "stylers": [{"color": "#64748b"}]}
+]
+''';
 
   @override
   void initState() {
@@ -51,7 +73,10 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
         Marker(
           markerId: const MarkerId('clinic_location'),
           position: clinicLocation,
-          infoWindow: InfoWindow(title: "We are here 📍", snippet: name),
+          infoWindow: InfoWindow(
+            title: AppLocalizations.of(context)!.weAreHere,
+            snippet: name,
+          ),
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
         ),
       );
@@ -64,6 +89,8 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
   }
 
   Future<void> _drawRoute(LatLng clinicLocation) async {
+    final l10n = AppLocalizations.of(context)!;
+    final routeColor = AppColors.primaryAccentOf(context);
     setState(() {
       _isDrawingRoute = true;
     });
@@ -103,16 +130,22 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
         }
       }
 
-      if (permission == LocationPermission.deniedForever) {
+      if (permission == LocationPermission.deniedForever ||
+          permission == LocationPermission.unableToDetermine) {
         CommonSnackbar.showError(title: errorTitle, message: permissionDeniedMsg);
         await Geolocator.openAppSettings();
         setState(() => _isDrawingRoute = false);
         return;
       }
 
-      Position position = await Geolocator.getCurrentPosition(
-        // ignore: deprecated_member_use
-        desiredAccuracy: LocationAccuracy.high,
+      if (mounted && !_locationPermissionGranted) {
+        setState(() => _locationPermissionGranted = true);
+      }
+
+      final Position position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
 
       LatLng userLocation = LatLng(position.latitude, position.longitude);
@@ -123,7 +156,9 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
           Marker(
             markerId: const MarkerId('user_location'),
             position: userLocation,
-            infoWindow: const InfoWindow(title: "My Location"),
+            infoWindow: InfoWindow(
+              title: l10n.myLocation,
+            ),
             icon: BitmapDescriptor.defaultMarkerWithHue(
               BitmapDescriptor.hueBlue,
             ),
@@ -131,22 +166,38 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
         );
       });
 
-      final String urlStr =
-          'https://maps.googleapis.com/maps/api/directions/json?origin=${position.latitude},${position.longitude}&destination=${clinicLocation.latitude},${clinicLocation.longitude}&mode=driving&key=$_googleMapsApiKey';
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null || token.isEmpty) {
+        // Fallback cleanly to external Apple/Google Maps if user has no auth session
+        await _launchMapsUrl(clinicLocation.latitude, clinicLocation.longitude);
+        return;
+      }
 
-      final response = await http.get(Uri.parse(urlStr));
+      final response = await http
+          .post(
+            Uri.parse(_directionsFunctionUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: json.encode({
+              'originLat': position.latitude,
+              'originLng': position.longitude,
+              'destLat': clinicLocation.latitude,
+              'destLng': clinicLocation.longitude,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        final status = data['status'];
-
-        if (status == 'OK') {
-          final points = data['routes'][0]['overview_polyline']['points'];
+        if (data['success'] == true && data['polyline'] != null) {
+          final String points = data['polyline'] as String;
           List<LatLng> polylineCoordinates = _decodePolyline(points);
 
           Polyline polyline = Polyline(
             polylineId: const PolylineId("route"),
-            color: AppColors.primary,
+            color: routeColor,
             points: polylineCoordinates,
             width: 5,
           );
@@ -183,12 +234,13 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
             CameraUpdate.newLatLngBounds(bounds, 100),
           );
         } else {
-          final errorMessage = data['error_message'] ?? 'Unknown API Error';
+          final status = (data['code'] ?? '').toString();
+          final errorMessage = (data['message'] ?? 'Unknown API Error').toString();
           if (status == 'ZERO_RESULTS') {
             List<LatLng> polylineCoordinates = [userLocation, clinicLocation];
             Polyline polyline = Polyline(
               polylineId: const PolylineId("route"),
-              color: AppColors.primary,
+              color: routeColor,
               points: polylineCoordinates,
               width: 5,
               patterns: [PatternItem.dash(30), PatternItem.gap(20)],
@@ -223,16 +275,23 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
             mapController?.animateCamera(
               CameraUpdate.newLatLngBounds(bounds, 100),
             );
-            CommonSnackbar.showSuccess(title: 'Route Info', message: 'No roads found between your location and the clinic. Showing direct distance.');
+            CommonSnackbar.showSuccess(
+              title: l10n.routeInfo,
+              message: l10n.noRoadsFoundDirectDistance,
+            );
           } else if (status == 'REQUEST_DENIED' ||
-              status == 'OVER_QUERY_LIMIT') {
+              status == 'OVER_QUERY_LIMIT' ||
+              status == 'DIRECTIONS_NOT_CONFIGURED') {
             _launchMapsUrl(clinicLocation.latitude, clinicLocation.longitude);
           } else {
-            CommonSnackbar.showError(title: 'API Error', message: 'Directions API: $status. $errorMessage');
+            CommonSnackbar.showError(
+              title: l10n.apiError,
+              message: '$status: $errorMessage',
+            );
           }
         }
       } else {
-        CommonSnackbar.showError(title: 'Error', message: 'Failed to fetch directions.');
+        await _launchMapsUrl(clinicLocation.latitude, clinicLocation.longitude);
       }
     } catch (e) {
       if (kIsWeb) {
@@ -259,20 +318,22 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
             child: AppBar(
               title: Text(
                 AppLocalizations.of(context)!.ourLocation,
-                style: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.dark ? AppColors.white : AppColors.colorFF1A2020,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: AppColors.textPrimaryOf(context),
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              leading: IconButton(
-                icon: Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Theme.of(context).brightness == Brightness.dark ? AppColors.white : AppColors.colorFF1A2020,
+              leadingWidth: 58,
+              leading: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: 14,
+                  top: 8,
+                  bottom: 8,
                 ),
-                onPressed: () => Get.back(),
+                child: O2BackButton(onTap: () => Get.back()),
               ),
-              backgroundColor: Theme.of(context).brightness == Brightness.dark ? AppColors.brandBlue.withValues(alpha: 0.55) : AppColors.white.withValues(alpha: 0.55),
+              backgroundColor: AppColors.surfaceOf(context).withValues(alpha: 0.78),
               elevation: 0,
               centerTitle: true,
             ),
@@ -292,7 +353,10 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
 
         final data = controller.contactUsData.value;
         if (data == null || data.location == null) {
-          return const CommonEmptyState(title: "Location data not available");
+          return CommonEmptyState(
+            icon: Icons.location_off_outlined,
+            title: AppLocalizations.of(context)!.locationDataUnavailable,
+          );
         }
 
         final loc = data.location!;
@@ -303,10 +367,11 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
 
         return Stack(
           children: [
-            // Full Screen Map
+            // Full Screen Map (reactively updates style when theme changes)
             GoogleMap(
               initialCameraPosition: CameraPosition(target: center, zoom: 16),
-              myLocationEnabled: true,
+              style: AppColors.isDark(context) ? _darkMapStyle : null,
+              myLocationEnabled: _locationPermissionGranted,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               markers: _markers,
@@ -403,16 +468,34 @@ class _OurLocationScreenState extends State<OurLocationScreen> {
                                 _ContactButton(
                                   icon: Icons.phone_rounded,
                                   label: AppLocalizations.of(context)!.callUs,
-                                  onTap: () =>
-                                      _launchUrl('tel:${data.contact?.phone}'),
+                                  onTap: () {
+                                    final raw = (data.contact?.phone ?? '').trim();
+                                    final clean = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+                                    if (clean.isEmpty) {
+                                      CommonSnackbar.showError(
+                                        title: 'Error',
+                                        message: 'Phone number unavailable',
+                                      );
+                                      return;
+                                    }
+                                    _launchUrl('tel:$clean');
+                                  },
                                 ),
                                 const SizedBox(width: 16),
                                 _ContactButton(
                                   icon: Icons.email_rounded,
                                   label: AppLocalizations.of(context)!.emailUs,
-                                  onTap: () => _launchUrl(
-                                    'mailto:${data.contact?.email}',
-                                  ),
+                                  onTap: () {
+                                    final cleanEmail = (data.contact?.email ?? '').trim();
+                                    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+                                      CommonSnackbar.showError(
+                                        title: 'Error',
+                                        message: 'Email address unavailable',
+                                      );
+                                      return;
+                                    }
+                                    _launchUrl('mailto:$cleanEmail');
+                                  },
                                 ),
                               ],
                             ),

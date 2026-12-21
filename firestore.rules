@@ -2,8 +2,493 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRegisteredUser() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'super_admin' ||
+        request.auth.token.role == 'admin' ||
+        (exists(/databases/$(database)/documents/Admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/Admins/$(request.auth.uid)).data.status != 'disabled') ||
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status != 'disabled')
+      );
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'super_admin' ||
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status != 'disabled' &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin') ||
+        (exists(/databases/$(database)/documents/Admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/Admins/$(request.auth.uid)).data.status != 'disabled' &&
+          get(/databases/$(database)/documents/Admins/$(request.auth.uid)).data.role == 'super_admin')
+      );
+    }
+
+    function adminRole() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role
+        : (exists(/databases/$(database)/documents/Admins/$(request.auth.uid))
+            ? get(/databases/$(database)/documents/Admins/$(request.auth.uid)).data.role
+            : null);
+    }
+
+    function hasAdminPermission(perm) {
+      return isSuperAdmin() || (
+        isAdmin() &&
+        adminRole() != null &&
+        (
+          (exists(/databases/$(database)/documents/roles/$(adminRole())) &&
+            get(/databases/$(database)/documents/roles/$(adminRole())).data.permissions is list &&
+            perm in get(/databases/$(database)/documents/roles/$(adminRole())).data.permissions) ||
+          (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions is list &&
+            perm in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions)
+        )
+      );
+    }
+
+    function isBookingOwner(data) {
+      return isSignedIn() && (
+        data.userId == request.auth.uid ||
+        (data.user != null && data.user.userId == request.auth.uid)
+      );
+    }
+
+    function isBookingDoctor(data) {
+      return isSignedIn() &&
+        data.doctor != null &&
+        data.doctor.auth_uid == request.auth.uid;
+    }
+
+    // ─── Admin & RBAC Collections (Strict Super-Admin / Privilege-Escalation Guarded) ───
+    match /Admins/{adminId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == adminId);
+      allow create, update: if isSuperAdmin() || (
+        hasAdminPermission('admins.manage') &&
+        adminId != request.auth.uid &&
+        request.resource.data.role != 'super_admin' &&
+        (!exists(/databases/$(database)/documents/Admins/$(adminId)) ||
+          resource.data.role != 'super_admin')
+      );
+      allow delete: if isSuperAdmin() || (
+        hasAdminPermission('admins.manage') &&
+        adminId != request.auth.uid &&
+        resource.data.role != 'super_admin'
+      );
+    }
+
+    match /admins/{adminId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == adminId);
+      allow create, update: if isSuperAdmin() || (
+        hasAdminPermission('admins.manage') &&
+        adminId != request.auth.uid &&
+        request.resource.data.role != 'super_admin' &&
+        (!exists(/databases/$(database)/documents/admins/$(adminId)) ||
+          resource.data.role != 'super_admin')
+      );
+      allow delete: if isSuperAdmin() || (
+        hasAdminPermission('admins.manage') &&
+        adminId != request.auth.uid &&
+        resource.data.role != 'super_admin'
+      );
+    }
+
+    match /roles/{roleId} {
+      allow read: if isAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if hasAdminPermission('audit.view');
+      allow write: if false; // Written exclusively by Cloud Functions
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if hasAdminPermission('audit.view');
+      allow create: if isAdmin() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        (!('actorEmail' in request.resource.data) || request.resource.data.actorEmail == request.auth.token.email);
+      allow update, delete: if false;
+    }
+
+    // ─── Public Read-Only Clinic Catalog & Configuration ───
+    match /Doctors/{doctorId} {
+      allow read: if true;
+      allow create: if hasAdminPermission('doctors.create');
+      allow delete: if hasAdminPermission('doctors.delete');
+      allow update: if hasAdminPermission('doctors.edit') || (
+        isRegisteredUser() &&
+        resource.data.auth_uid == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['auth_uid', 'maxBooking', 'max_booking', 'price', 'scheduleVersion', 'isBlocked'])
+      );
+
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow create: if isRegisteredUser() &&
+          request.resource.data.userId == request.auth.uid;
+        allow update, delete: if isAdmin() ||
+          (isRegisteredUser() && resource.data.userId == request.auth.uid);
+      }
+    }
+
+    match /Specialized/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /specialized/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /services/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /categories/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /onboarding_slides/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /radiology/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /radiology_services/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /radiology_category/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /ct_scan_type/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /Radiologist/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /cosmetic/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /cosmetic_services/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /medical_device/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /service_day/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /banners/{docId=**} {
+      allow read: if true;
+      allow write: if hasAdminPermission('banners.edit');
+    }
+
+    match /app_constants/{docId=**} {
+      allow read: if true;
+      allow write: if hasAdminPermission('settings.edit');
+    }
+
+    match /ContactUs/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /discount_types/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /icons/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /languages/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /main_buttons_settings/{docId=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ─── Slot Capacity & Idempotency (Backend-Authoritative Only) ───
+    match /slot_capacities/{slotKey} {
+      allow read: if true;
+      allow write: if false; // Mutated exclusively by Cloud Functions transactions
+    }
+
+    match /doctor_booking_stats/{statId} {
+      allow read: if true;
+      allow write: if false; // Mutated exclusively by Cloud Functions transactions
+    }
+
+    match /booking_idempotency/{key} {
+      allow read, write: if false;
+    }
+
+    match /rate_limits/{key} {
+      allow read, write: if false;
+    }
+
+    match /device_tokens/{tokenHash} {
+      allow read, write: if false; // Managed exclusively by registerDeviceToken/unregisterDeviceToken Cloud Functions
+    }
+
+    match /counters/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ─── Users Profiles ───
+    match /Users/{userDocId} {
+      allow read: if hasAdminPermission('users.view') || (
+        isSignedIn() && (
+          userDocId == request.auth.uid ||
+          resource.data.uid == request.auth.uid
+        )
+      );
+      allow create: if hasAdminPermission('users.edit') || (
+        isRegisteredUser() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.isBlocked != true &&
+        !('role' in request.resource.data && request.resource.data.role == 'admin')
+      );
+      allow update: if hasAdminPermission('users.edit') || hasAdminPermission('moderation.manage') || (
+        isRegisteredUser() &&
+        (userDocId == request.auth.uid || resource.data.uid == request.auth.uid) &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['isBlocked', 'role', 'isAdmin', 'uid'])
+      );
+      allow delete: if hasAdminPermission('users.delete');
+    }
+
+    // ─── Bookings (Read by Owner/Doctor/Admin; Mutations via Cloud Functions or Authorized Admin) ───
+    match /bookings/{bookingId} {
+      allow read: if hasAdminPermission('bookings.view') || isBookingOwner(resource.data) || isBookingDoctor(resource.data);
+      allow create, update: if hasAdminPermission('bookings.edit');
+      allow delete: if hasAdminPermission('bookings.delete');
+    }
+
+    // ─── Discounts & Welcome Discount (Server-Authoritative Writes) ───
+    match /discount_codes/{codeId} {
+      allow read: if hasAdminPermission('discounts.view') || isRegisteredUser();
+      allow write: if hasAdminPermission('discounts.manage');
+    }
+
+    match /discount_code_redemptions/{redemptionId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /welcome_account_claims/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow write: if false;
+    }
+
+    match /welcome_device_claims/{hash} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /welcome_discount_redemptions/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /welcome_discount_transactions/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // ─── Notifications (No Client Broadcasts; Users Can Only Mark Own Read) ───
+    match /notifications/{notificationId} {
+      allow read: if isAdmin() ||
+        (isSignedIn() && resource.data.userId == 'all') ||
+        (isRegisteredUser() && (
+          resource.data.userId == request.auth.uid ||
+          (resource.data.userIds is list && request.auth.uid in resource.data.userIds)
+        ));
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isRegisteredUser() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+      );
+    }
+
+    match /admin_notifications/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ─── Doctor <-> Patient Chats ───
+    match /chat_doctors/{roomId} {
+      allow read: if isAdmin() || (
+        isRegisteredUser() && (
+          resource.data.patientId == request.auth.uid ||
+          resource.data.customerId == request.auth.uid ||
+          resource.data.doctorAuthUid == request.auth.uid ||
+          resource.data.doctorId == request.auth.uid
+        )
+      );
+      allow create: if isRegisteredUser() && (
+        request.resource.data.patientId == request.auth.uid ||
+        request.resource.data.customerId == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        isRegisteredUser() && (
+          resource.data.patientId == request.auth.uid ||
+          resource.data.customerId == request.auth.uid ||
+          resource.data.doctorAuthUid == request.auth.uid ||
+          resource.data.doctorId == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+
+      match /thread/{messageId} {
+        allow read, create: if isAdmin() || (
+          isRegisteredUser() && (
+            get(/databases/$(database)/documents/chat_doctors/$(roomId)).data.patientId == request.auth.uid ||
+            get(/databases/$(database)/documents/chat_doctors/$(roomId)).data.customerId == request.auth.uid ||
+            get(/databases/$(database)/documents/chat_doctors/$(roomId)).data.doctorAuthUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chat_doctors/$(roomId)).data.doctorId == request.auth.uid
+          )
+        );
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ─── Patient <-> Support & Radiology Price Inquiry Chats ───
+    match /support_chats/{chatId} {
+      allow read, create, update: if isAdmin() || (
+        isRegisteredUser() && (
+          chatId == request.auth.uid ||
+          resource.data.userId == request.auth.uid ||
+          request.resource.data.userId == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow read, create: if isAdmin() || (
+          isRegisteredUser() && (
+            chatId == request.auth.uid ||
+            get(/databases/$(database)/documents/support_chats/$(chatId)).data.userId == request.auth.uid
+          )
+        );
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /radiology_price_inquiries/{inquiryId} {
+      allow read: if isAdmin() || (
+        isRegisteredUser() && (
+          resource == null ||
+          resource.data.uid == request.auth.uid
+        )
+      );
+      allow create: if isAdmin() || (
+        isRegisteredUser() &&
+        request.resource.data.uid == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        isRegisteredUser() &&
+        resource.data.uid == request.auth.uid
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow read, create: if isAdmin() || (
+          isRegisteredUser() && (
+            !exists(/databases/$(database)/documents/radiology_price_inquiries/$(inquiryId)) ||
+            get(/databases/$(database)/documents/radiology_price_inquiries/$(inquiryId)).data.uid == request.auth.uid
+          )
+        );
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ─── Issue Reports ───
+    match /booking_reports/{reportId} {
+      allow read: if isAdmin() || (isRegisteredUser() && resource.data.userId == request.auth.uid);
+      allow create: if isRegisteredUser() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── UGC Moderation: Content Reports & User Blocks (Apple Guideline 1.2) ───
+    match /content_reports/{reportId} {
+      allow read: if hasAdminPermission('moderation.view') || (isSignedIn() && resource.data.reporterUid == request.auth.uid);
+      allow create: if isRegisteredUser() &&
+        request.resource.data.reporterUid == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if hasAdminPermission('moderation.manage');
+    }
+
+    match /user_blocks/{blockId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.blockerUid == request.auth.uid ||
+          resource.data.blockedUid == request.auth.uid
+        )
+      );
+      allow create: if isRegisteredUser() &&
+        request.resource.data.blockerUid == request.auth.uid;
+      allow delete: if isAdmin() || (
+        isRegisteredUser() &&
+        resource.data.blockerUid == request.auth.uid
+      );
+      allow update: if isAdmin();
+    }
+
+    // ─── Mandatory Legal Consent Audit Trail (Immutable by Client) ───
+    match /user_consents/{consentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.consentStatus == 'accepted';
+      allow update, delete: if false;
+    }
+
+    // ─── Default Deny ───
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

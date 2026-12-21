@@ -1,10 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 
 import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:o2_clinic/core/localization/locale_controller.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'notification_router.dart';
@@ -20,6 +23,11 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   Map<String, dynamic>? pendingInitialNotification;
+  bool _initialized = false;
+
+  /// Tracks the chat room the user is currently viewing so incoming
+  /// notifications for that exact chat are suppressed in the foreground.
+  String? activeChatRoomId;
 
   // ─── Stable ID generation from bookingId ─────────────────────────────────
   // djb2-inspired hash -> positive 31-bit int.
@@ -33,24 +41,59 @@ class NotificationService {
   }
 
   /// ================= INIT =================
+  /// Initializes local notifications & FCM listeners without prompting the OS
+  /// permission dialog during Splash. Call [requestPermission] after onboarding/login.
   Future<void> init() async {
-    if (kIsWeb) return;
+    if (kIsWeb || _initialized) return;
+    _initialized = true;
 
     tz.initializeTimeZones();
-    await _requestPermission();
+    await _checkInitialMessage();
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      // Let _listenForegroundMessages() handle foreground banners via
+      // flutter_local_notifications so active-chat & account isolation filters
+      // apply identically on iOS and Android without duplicate banners.
+      await _fcm.setForegroundNotificationPresentationOptions(
+        alert: false,
+        badge: true,
+        sound: false,
+      );
+    }
     await _initLocalNotifications();
     await _listenForegroundMessages();
     _handleBackgroundTap();
-    await _checkInitialMessage();
   }
 
   /// ================= PERMISSION =================
-  Future<void> _requestPermission() async {
-    await _fcm.requestPermission(alert: true, badge: true, sound: true);
+  Future<NotificationSettings> requestPermission() async {
+    return _fcm.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+      provisional: false,
+    );
+  }
+
+  Future<NotificationSettings> getPermissionStatus() async {
+    return _fcm.getNotificationSettings();
   }
 
   /// ================= TOKEN =================
   Future<String?> getToken() async {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      // Wait briefly for APNs token before requesting FCM token on iOS
+      String? apnsToken = await _fcm.getAPNSToken();
+      if (apnsToken == null) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        apnsToken = await _fcm.getAPNSToken();
+      }
+      if (apnsToken == null) {
+        if (kDebugMode) {
+          debugPrint('[NotificationService] APNs token not ready yet on iOS.');
+        }
+        return null;
+      }
+    }
     return await _fcm.getToken();
   }
 
@@ -133,16 +176,35 @@ class NotificationService {
       presentAlert: true,
       presentBadge: true,
       presentSound: true,
-      sound: 'notification.mp3',
+      sound: 'notification.caf',
     );
 
-    await _local.show(
-      DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      title,
-      body,
-      NotificationDetails(android: androidDetails, iOS: iosDetails),
-      payload: payload,
-    );
+    final id = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    try {
+      await _local.show(
+        id,
+        title,
+        body,
+        NotificationDetails(android: androidDetails, iOS: iosDetails),
+        payload: payload,
+      );
+    } catch (_) {
+      // Fallback to default OS sound if custom sound fails
+      await _local.show(
+        id,
+        title,
+        body,
+        NotificationDetails(
+          android: androidDetails,
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        ),
+        payload: payload,
+      );
+    }
   }
 
   // ─── Reminder notification details ───────────────────────────────────────
@@ -161,7 +223,7 @@ class NotificationService {
     presentAlert: true,
     presentBadge: true,
     presentSound: true,
-    sound: 'notification.mp3',
+    sound: 'notification.caf',
   );
 
   static const _reminderDetails = NotificationDetails(
@@ -204,6 +266,45 @@ class NotificationService {
     }
   }
 
+  Future<void> _zonedScheduleWithFallback({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails details,
+    String? payload,
+  }) async {
+    try {
+      await _local.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledDate,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: payload,
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'exact_alarms_not_permitted') {
+        await _local.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          payload: payload,
+        );
+      } else {
+        rethrow;
+      }
+    }
+  }
+
   /// ── Schedule both 12h and 3h reminders for a booking ─────────────────────
   ///
   /// • Works **offline** once scheduled on device.
@@ -225,15 +326,12 @@ class NotificationService {
     final time12h = appointmentDate.subtract(const Duration(hours: 12));
     if (time12h.isAfter(now)) {
       try {
-        await _local.zonedSchedule(
-          _stableId(bookingId, is12h: true),
-          strings['title12h']!,
-          strings['body12h']!,
-          tz.TZDateTime.from(time12h, tz.local),
-          _reminderDetails,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+        await _zonedScheduleWithFallback(
+          id: _stableId(bookingId, is12h: true),
+          title: strings['title12h']!,
+          body: strings['body12h']!,
+          scheduledDate: tz.TZDateTime.from(time12h, tz.local),
+          details: _reminderDetails,
           payload: json.encode({
             'bookingId': bookingId,
             'screen': 'booking_details',
@@ -249,15 +347,12 @@ class NotificationService {
     final time3h = appointmentDate.subtract(const Duration(hours: 3));
     if (time3h.isAfter(now)) {
       try {
-        await _local.zonedSchedule(
-          _stableId(bookingId, is12h: false),
-          strings['title3h']!,
-          strings['body3h']!,
-          tz.TZDateTime.from(time3h, tz.local),
-          _reminderDetails,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+        await _zonedScheduleWithFallback(
+          id: _stableId(bookingId, is12h: false),
+          title: strings['title3h']!,
+          body: strings['body3h']!,
+          scheduledDate: tz.TZDateTime.from(time3h, tz.local),
+          details: _reminderDetails,
           payload: json.encode({
             'bookingId': bookingId,
             'screen': 'booking_details',
@@ -286,24 +381,27 @@ class NotificationService {
     final time30m = appointmentDate.subtract(const Duration(minutes: 30));
 
     if (time30m.isAfter(now)) {
-      final title = langCode == 'ar'
-          ? 'موعد استشارة أونلاين قريب ⏱️'
-          : 'Upcoming Online Consultation ⏱️';
-      final body = langCode == 'ar'
-          ? 'تذكير: موعد الكشف الأونلاين يبدأ بعد 30 دقيقة.'
-          : 'Reminder: Your online consultation starts in 30 minutes.';
+      String title;
+      String body;
+      if (langCode == 'ar') {
+        title = 'موعد استشارة أونلاين قريب ⏱️';
+        body = 'تذكير: موعد الكشف الأونلاين يبدأ بعد 30 دقيقة.';
+      } else if (langCode == 'he') {
+        title = 'ייעוץ מקוון מתקרב ⏱️';
+        body = 'תזכורת: הייעוץ המקוון שלך מתחיל בעוד 30 דקות.';
+      } else {
+        title = 'Upcoming Online Consultation ⏱️';
+        body = 'Reminder: Your online consultation starts in 30 minutes.';
+      }
 
       try {
-        await _local.zonedSchedule(
-          _stableId(bookingId, is12h: false) +
+        await _zonedScheduleWithFallback(
+          id: _stableId(bookingId, is12h: false) +
               1000, // Avoid collision with patient's 3h reminder
-          title,
-          body,
-          tz.TZDateTime.from(time30m, tz.local),
-          _reminderDetails,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+          title: title,
+          body: body,
+          scheduledDate: tz.TZDateTime.from(time30m, tz.local),
+          details: _reminderDetails,
           payload: json.encode({
             'bookingId': bookingId,
             'screen': 'booking_details',
@@ -342,15 +440,12 @@ class NotificationService {
 
     final reminderTime = scheduledDate.subtract(const Duration(hours: 3));
     if (reminderTime.isAfter(DateTime.now())) {
-      await _local.zonedSchedule(
-        id,
-        title,
-        body,
-        tz.TZDateTime.from(reminderTime, tz.local),
-        _reminderDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
+      await _zonedScheduleWithFallback(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(reminderTime, tz.local),
+        details: _reminderDetails,
         payload: payload,
       );
     }
@@ -515,13 +610,92 @@ class NotificationService {
     }
   }
 
+  /// Marks a grouped per-chat notification as read when the user opens that chat.
+  Future<void> markChatNotificationRead(String notificationDocId) async {
+    if (notificationDocId.isEmpty) return;
+    try {
+      await _firestore
+          .collection('notifications')
+          .doc(notificationDocId)
+          .update({
+            'status.read': true,
+            'status.readAt': FieldValue.serverTimestamp(),
+          });
+    } catch (_) {
+      // Document may not exist yet — safe to ignore.
+    }
+  }
+
+  bool _isNotificationForActiveChat(Map<String, dynamic> data) {
+    final active = activeChatRoomId;
+    if (active == null || active.isEmpty) return false;
+
+    final incomingRoomId = data['chatRoomId']?.toString().trim() ?? '';
+    if (incomingRoomId.isNotEmpty && incomingRoomId == active) {
+      return true;
+    }
+
+    final screen = data['screen']?.toString().trim() ?? '';
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if ((screen == 'chat' || screen == 'support_chat') &&
+        uid.isNotEmpty &&
+        active == 'support_$uid') {
+      return true;
+    }
+
+    return false;
+  }
+
+  /// Cancels all local displayed and scheduled appointment notifications
+  /// (invoked on logout so Account A's scheduled reminders never fire after logout).
+  Future<void> cancelAllLocalNotifications() async {
+    if (kIsWeb) return;
+    try {
+      await _local.cancelAll();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[NotificationService] cancelAllLocalNotifications error: $e');
+      }
+    }
+  }
+
+  /// Ensures an account-specific notification is NEVER displayed or routed
+  /// if the user is logged out or logged into a different account.
+  bool _isNotificationForCurrentAccount(Map<String, dynamic> data) {
+    final targetUid = data['targetUserId']?.toString().trim();
+    if (targetUid == null || targetUid.isEmpty || targetUid == 'all') {
+      return true;
+    }
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null || currentUser.isAnonymous) {
+      return false;
+    }
+    return currentUser.uid == targetUid;
+  }
+
   /// ================= FOREGROUND FCM =================
   Future<void> _listenForegroundMessages() async {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final notification = message.notification;
       final data = message.data;
 
-      final langCode = Get.locale?.languageCode ?? 'en';
+      if (!_isNotificationForCurrentAccount(data)) {
+        if (kDebugMode) {
+          debugPrint('[NotificationService] Dropped foreground notification for non-active account.');
+        }
+        return;
+      }
+
+      if (_isNotificationForActiveChat(data)) {
+        if (kDebugMode) {
+          debugPrint('[NotificationService] Suppressed foreground notification for active chat ($activeChatRoomId).');
+        }
+        return;
+      }
+
+      final langCode = Get.isRegistered<LocaleController>()
+          ? Get.find<LocaleController>().currentLanguageCode
+          : (Get.locale?.languageCode ?? 'en');
       String title = notification?.title ?? '';
       String body = notification?.body ?? '';
 
@@ -542,13 +716,15 @@ class NotificationService {
 
   void _handleBackgroundTap() {
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      if (!_isNotificationForCurrentAccount(message.data)) return;
       NotificationRouter.handleNotificationTap(message.data);
     });
   }
 
   Future<void> _checkInitialMessage() async {
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
-    if (initialMessage != null) {
+    if (initialMessage != null &&
+        _isNotificationForCurrentAccount(initialMessage.data)) {
       pendingInitialNotification = initialMessage.data;
     }
   }

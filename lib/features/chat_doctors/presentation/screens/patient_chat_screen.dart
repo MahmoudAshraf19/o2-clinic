@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
+import '../../../../core/services/moderation/moderation_service.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/moderation_dialogs.dart';
+import '../../../chat_support/presentation/screens/chat_room_screen.dart';
+import '../../../chat_support/presentation/widgets/o2_chat_app_bar.dart';
 import '../../../chat_support/presentation/widgets/support_chat_widgets.dart'; // Reuse composer and bubbles
 import 'package:o2_clinic/common/models/fs_doctor_model.dart';
 import '../../../doctors/presentation/screens/all_doctor_profile_page.dart';
@@ -24,68 +27,86 @@ class PatientChatScreen extends StatelessWidget {
       tag: doctor.id,
     );
 
+    final lang = Localizations.localeOf(context).languageCode;
+    final accent = AppColors.primaryAccentOf(context);
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: AppColors.transparent,
-        titleSpacing: 0,
-        title: GestureDetector(
-          onTap: () async {
-            Get.dialog(
-              const Center(child: CommonLoadingIndicator()),
-              barrierDismissible: false,
+      appBar: O2ChatAppBar(
+        title: doctor.name(lang),
+        subtitle: doctor.title(lang),
+        imageUrl: doctor.image,
+        fallbackIcon: Icons.medical_services_rounded,
+        actions: [
+          Obx(() {
+            final isBlocked = ModerationService.instance.isBlocked(doctor.id);
+            return PopupMenuButton<String>(
+              icon: Icon(
+                Icons.more_vert_rounded,
+                color: AppColors.textPrimaryOf(context),
+              ),
+              onSelected: (val) async {
+                if (val == 'report') {
+                  await ModerationDialogs.showReportSheet(
+                    context,
+                    reportedUserUid: doctor.id,
+                    targetContentId: controller.roomId,
+                    targetType: 'chat_user',
+                    targetCollectionPath: 'chat_doctors/${controller.roomId}',
+                    contentPreview: doctor.name(lang),
+                  );
+                } else if (val == 'block') {
+                  if (isBlocked) {
+                    await ModerationService.instance.unblockUser(doctor.id);
+                  } else {
+                    await ModerationDialogs.confirmBlockUser(
+                      context,
+                      blockedUid: doctor.id,
+                      blockedName: doctor.name(lang),
+                      blockedRole: 'doctor',
+                    );
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'report',
+                  child: Text(lang == 'ar' ? 'إبلاغ' : 'Report'),
+                ),
+                PopupMenuItem(
+                  value: 'block',
+                  child: Text(
+                    isBlocked
+                        ? (lang == 'ar' ? 'إلغاء الحظر' : 'Unblock')
+                        : (lang == 'ar' ? 'حظر الطبيب' : 'Block'),
+                  ),
+                ),
+              ],
             );
-            try {
-              final doc = await FirebaseFirestore.instance
-                  .collection('Doctors')
-                  .doc(doctor.id)
-                  .get();
-              Get.back();
-              if (doc.exists && doc.data() != null) {
-                final fsDoctor = DoctorModel.fromMap(
-                  id: doc.id,
-                  map: doc.data() as Map<String, dynamic>,
-                );
-                Get.to(() => DoctorProfilePage(doctor: fsDoctor));
-              }
-            } catch (e) {
-              Get.back();
+          }),
+        ],
+        onTapHeader: () async {
+          Get.dialog(
+            Center(child: CommonLoadingIndicator(color: accent)),
+            barrierDismissible: false,
+          );
+          try {
+            final doc = await FirebaseFirestore.instance
+                .collection('Doctors')
+                .doc(doctor.id)
+                .get();
+            Get.back();
+            if (doc.exists && doc.data() != null) {
+              final fsDoctor = DoctorModel.fromMap(
+                id: doc.id,
+                map: doc.data() as Map<String, dynamic>,
+              );
+              Get.to(() => DoctorProfilePage(doctor: fsDoctor));
             }
-          },
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundImage: NetworkImage(doctor.image),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    doctor.name(Get.locale?.languageCode ?? 'en'),
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    ),
-                  ),
-                  Text(
-                    doctor.title(Get.locale?.languageCode ?? 'en'),
-                    style: TextStyle(
-                      color: AppColors.grey600,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        iconTheme: const IconThemeData(color: AppColors.primary),
+          } catch (_) {
+            Get.back();
+          }
+        },
       ),
       body: SafeArea(
         bottom: false,
@@ -105,8 +126,8 @@ class PatientChatScreen extends StatelessWidget {
                       child: Text(
                         _getWelcomeMessage(context, doctor.name(Get.locale?.languageCode ?? 'en')),
                         textAlign: TextAlign.center,
-                        style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondaryOf(context),
                           height: 1.5,
                         ),
                       ),
@@ -136,7 +157,7 @@ class PatientChatScreen extends StatelessWidget {
                         child: Opacity(
                           opacity: 0.6,
                           child: Stack(
-                            alignment: Alignment.centerRight,
+                            alignment: AlignmentDirectional.centerEnd,
                             children: [
                               ChatMessageBubble(
                                 message: draftMsg.toChatMessage(
@@ -144,8 +165,8 @@ class PatientChatScreen extends StatelessWidget {
                                 ),
                                 agentAvatarUrl: doctor.image,
                               ),
-                              const Positioned(
-                                right: 20,
+                              const PositionedDirectional(
+                                end: 20,
                                 bottom: 20,
                                 child: SizedBox(
                                   width: 14,
@@ -171,6 +192,15 @@ class PatientChatScreen extends StatelessWidget {
                         child: ChatMessageBubble(
                           message: msg.toChatMessage(controller.patientId),
                           agentAvatarUrl: doctor.image,
+                          onReportMessage: () => ModerationDialogs.showReportSheet(
+                            context,
+                            reportedUserUid: msg.senderId,
+                            targetContentId: msg.id,
+                            targetType: 'chat_message',
+                            targetCollectionPath:
+                                'chat_doctors/${controller.roomId}/thread/${msg.id}',
+                            contentPreview: msg.message,
+                          ),
                         ),
                       );
                     }
@@ -185,7 +215,49 @@ class PatientChatScreen extends StatelessWidget {
                 );
               }),
             ),
-            ChatComposer(controller: controller),
+            Obx(() {
+              if (ModerationService.instance.isBlocked(doctor.id)) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  color: AppColors.red.withValues(alpha: 0.08),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        lang == 'ar'
+                            ? 'تم حظر المراسلة مع هذا الطبيب. يمكنك التواصل مع دعم المركز لمتابعة مواعيدك.'
+                            : 'Messaging with this doctor is blocked. Contact clinic support for appointment assistance.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TextButton(
+                            onPressed: () =>
+                                ModerationService.instance.unblockUser(doctor.id),
+                            child: Text(lang == 'ar' ? 'إلغاء الحظر' : 'Unblock'),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: () => Get.to(() => const ChatRoomScreen()),
+                            child: Text(
+                              lang == 'ar' ? 'دعم المركز' : 'Clinic Support',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return ChatComposer(controller: controller);
+            }),
           ],
         ),
       ),

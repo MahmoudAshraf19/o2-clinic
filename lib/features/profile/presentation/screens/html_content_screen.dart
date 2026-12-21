@@ -53,7 +53,7 @@ class HtmlContentScreen extends StatelessWidget {
             return Center(
               child: Text(
                 'Error loading content',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondaryOf(context)),
               ),
             );
           }
@@ -62,7 +62,7 @@ class HtmlContentScreen extends StatelessWidget {
             return Center(
               child: Text(
                 'Content not found',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondaryOf(context)),
               ),
             );
           }
@@ -74,7 +74,7 @@ class HtmlContentScreen extends StatelessWidget {
             return Center(
               child: Text(
                 'Content is empty',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondaryOf(context)),
               ),
             );
           }
@@ -97,11 +97,21 @@ class HtmlContentScreen extends StatelessWidget {
               },
               style: {
                 "body": Style(
-                  color: AppColors.textPrimary,
-                  fontSize: FontSize(14.0),
+                  color: AppColors.textPrimaryOf(context),
+                  fontSize: FontSize(14.5),
+                  lineHeight: const LineHeight(1.6),
                 ),
+                "p": Style(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+                "li": Style(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+                "h1": Style(color: AppColors.textPrimaryOf(context)),
+                "h2": Style(color: AppColors.textPrimaryOf(context)),
+                "h3": Style(color: AppColors.textPrimaryOf(context)),
                 "a": Style(
-                  color: AppColors.primary,
+                  color: AppColors.primaryAccentOf(context),
                   textDecoration: TextDecoration.underline,
                   fontWeight: FontWeight.w600,
                 ),

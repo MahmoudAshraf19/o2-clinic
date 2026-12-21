@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:typed_data';
 
 import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/core/errors/error_ui.dart';
 import 'package:get/get.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -249,10 +250,14 @@ class DoctorEditProfileController extends GetxController {
         CommonSnackbar.showSuccess(title: 'Success', message: 'Profile updated successfully');
       }
     } catch (e, stackTrace) {
-      debugPrint('Error saving profile: $e');
-      debugPrint('Stacktrace: $stackTrace');
-
-      CommonSnackbar.showError(title: 'Error', message: 'Failed to save profile: ${e.toString()}');
+      ErrorPresenter.showSnackbar(
+        e,
+        feature: 'doctor_dashboard',
+        operation: 'update_profile',
+      );
+      if (stackTrace.toString().isEmpty) {
+        // stackTrace captured by ExceptionMapper inside ErrorPresenter
+      }
     } finally {
       _profileController.isLoading.value = false;
     }

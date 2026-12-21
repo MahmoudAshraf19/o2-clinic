@@ -354,7 +354,7 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
                   vertical: 10,
                   horizontal: 16,
                 ),
-                margin: const EdgeInsets.only(right: 4),
+                margin: const EdgeInsetsDirectional.only(end: 4),
                 decoration: BoxDecoration(
                   color: isSelected ? AppColors.primary : AppColors.transparent,
                   borderRadius: BorderRadius.circular(26),

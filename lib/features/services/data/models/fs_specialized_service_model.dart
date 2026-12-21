@@ -74,4 +74,20 @@ class SpecializedServiceModel {
     if (langCode == 'he' && descriptionHe.isNotEmpty) return descriptionHe;
     return descriptionEn;
   }
+
+  Map<String, dynamic> toCacheMap() => {
+        'id': id,
+        'name_en': nameEn,
+        'name_ar': nameAr,
+        'name_he': nameHe,
+        'subtitle_en': subtitleEn,
+        'subtitle_ar': subtitleAr,
+        'subtitle_he': subtitleHe,
+        'description_en': descriptionEn,
+        'description_ar': descriptionAr,
+        'description_he': descriptionHe,
+        'image': image,
+        'is_enabled': isEnabled,
+        'order': order,
+      };
 }

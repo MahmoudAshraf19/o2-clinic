@@ -1,29 +1,26 @@
-import 'package:o2_clinic/l10n/app_localizations.dart';
-import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
-
-import '../../../../core/routes/app_routes.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
-import 'package:o2_clinic/features/booking/utils/booking_helper.dart';
-import '../../../doctors/presentation/screens/all_doctor_profile_page.dart';
-import '../../../services/presentation/controllers/cosmetic_controller.dart';
-import '../../../services/presentation/controllers/radiology_controller.dart';
-import '../../../services/presentation/controllers/services_controller.dart';
-import '../../../services/data/models/cosmetic_model.dart';
-import '../../../services/data/models/department_model.dart';
-import '../../../services/data/models/radiology_category_model.dart';
-import '../../../../common/models/fs_doctor_model.dart';
-import '../../../services/data/models/fs_specialized_service_model.dart';
-import '../../../doctors/data/services/doctors_cache_service.dart';
-import '../../../services/data/services/fs_specialized_cache.dart';
-
-import '../screens/ct_scan_screen.dart';
+import 'package:o2_clinic/common/models/fs_doctor_model.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
 import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
-import 'package:o2_clinic/common/widgets/common_empty_state.dart';
+import 'package:o2_clinic/common/widgets/dept_login_guard.dart';
+import 'package:o2_clinic/common/widgets/dept_widgets.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/features/booking/utils/booking_helper.dart';
+import 'package:o2_clinic/features/doctors/data/services/doctors_cache_service.dart';
+import 'package:o2_clinic/features/doctors/presentation/screens/all_doctor_profile_page.dart';
+import 'package:o2_clinic/features/services/data/models/cosmetic_model.dart';
+import 'package:o2_clinic/features/services/data/models/department_model.dart';
+import 'package:o2_clinic/features/services/data/models/fs_specialized_service_model.dart';
+import 'package:o2_clinic/features/services/data/models/radiology_category_model.dart';
+import 'package:o2_clinic/features/services/data/services/fs_specialized_cache.dart';
+import 'package:o2_clinic/features/services/presentation/controllers/cosmetic_controller.dart';
+import 'package:o2_clinic/features/services/presentation/controllers/radiology_controller.dart';
+import 'package:o2_clinic/features/services/presentation/controllers/services_controller.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
+
+// Keep this relative import pointing at the same place as before.
+import '../screens/ct_scan_screen.dart';
 
 class DepartmentDoctorScreen extends StatefulWidget {
   final DepartmentModel department;
@@ -40,17 +37,22 @@ class DepartmentDoctorScreen extends StatefulWidget {
 }
 
 class _DepartmentDoctorScreenState extends State<DepartmentDoctorScreen> {
-  int expandedIndex = -1;
+  String? _expandedId;
 
-  late ServicesController servicesController;
-  late RadiologyController radiologyController;
-  late CosmeticController cosmeticController;
+  late final ServicesController servicesController;
+  late final RadiologyController radiologyController;
+  late final CosmeticController cosmeticController;
 
-  List<DoctorModel> allDoctors = [];
-  bool doctorsLoading = true;
+  List<DoctorModel> _doctors = [];
+  List<SpecializedServiceModel> _specialized = [];
+  bool _loading = true;
+  bool _error = false;
 
-  List<SpecializedServiceModel> specializedServices = [];
-  bool specializedLoading = true;
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  bool get _isSpecialized =>
+      widget.serviceType != 'radiology' && widget.serviceType != 'cosmetic';
 
   @override
   void initState() {
@@ -60,182 +62,90 @@ class _DepartmentDoctorScreenState extends State<DepartmentDoctorScreen> {
     radiologyController = Get.put(RadiologyController());
     cosmeticController = Get.put(CosmeticController());
 
-    _loadDoctors();
-    _loadSpecialized();
+    if (_isSpecialized) {
+      _loadSpecialized();
+    } else {
+      _loading = false;
+    }
   }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  // ===========================================================================
+  // Data
+  // ===========================================================================
 
   Future<void> _loadSpecialized() async {
+    setState(() {
+      _loading = true;
+      _error = false;
+    });
+
     try {
-      final data = await SpecializedCache.getData();
+      final results = await Future.wait([
+        SpecializedCache.getData(),
+        DoctorsCacheService.getDoctors(),
+      ]);
 
-      final filtered = data.where((e) => e.isEnabled).toList();
-      filtered.sort((a, b) => a.order.compareTo(b.order));
+      if (!mounted) return;
 
-      if (mounted) {
-        setState(() {
-          specializedServices = filtered;
-          specializedLoading = false;
+      final services = (results[0] as List<SpecializedServiceModel>)
+          .where((e) => e.isEnabled)
+          .toList()
+        ..sort((a, b) => a.order.compareTo(b.order));
+
+      final doctors = List<DoctorModel>.from(results[1] as List<DoctorModel>)
+        ..sort((a, b) {
+          final av = a.isTopRateEnable ? 1 : 0;
+          final bv = b.isTopRateEnable ? 1 : 0;
+          return bv.compareTo(av);
         });
-      }
-    } catch (e) {
-      debugPrint("💥 LOAD SPECIALIZED ERROR: $e");
-      if (mounted) {
-        setState(() => specializedLoading = false);
-      }
-    }
-  }
-
-  Future<void> _loadDoctors() async {
-    try {
-      final doctors = await DoctorsCacheService.getDoctors();
-
-      // ✅ ترتيب اختياري: Top Rated الأول
-      doctors.sort((a, b) {
-        final av = a.isTopRateEnable ? 1 : 0;
-        final bv = b.isTopRateEnable ? 1 : 0;
-        return bv.compareTo(av);
-      });
 
       setState(() {
-        allDoctors = doctors;
-        doctorsLoading = false;
+        _specialized = services;
+        _doctors = doctors;
+        _loading = false;
       });
-
-      debugPrint("✅ Doctors Loaded: ${allDoctors.length}");
     } catch (e) {
-      debugPrint("💥 LOAD DOCTORS ERROR: $e");
-      setState(() => doctorsLoading = false);
+      debugPrint("💥 LOAD SPECIALIZED ERROR: $e");
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = true;
+      });
     }
   }
 
-  String _key(String v) => v.trim().toLowerCase();
+  String _norm(String v) => v.trim().toLowerCase();
 
-  /// ✅ فلترة صح 100% باستخدام service.id
-  List<DoctorModel> _getDoctorsForSpecializedService({
-    required SpecializedServiceModel service,
-  }) {
-    final serviceKey = _key(
-      service.id.isNotEmpty ? service.id : service.nameEn,
-    );
-
-    final result = allDoctors.where((doctor) {
-      final doctorKey = _key(doctor.specialty);
-      return doctorKey == serviceKey;
+  List<DoctorModel> _doctorsOf(SpecializedServiceModel s) {
+    final byId = _norm(s.id);
+    final byName = _norm(s.nameEn);
+    return _doctors.where((doc) {
+      final k = _norm(doc.specialty);
+      return k == byName || (byId.isNotEmpty && k == byId);
     }).toList();
-
-    debugPrint("🩺 MATCH '${service.id}' => ${result.length} doctors");
-    return result;
   }
 
-  // ===========================================================================
-  // ✅ AUTH GUARD (Book Button)
-  // ===========================================================================
-
-  bool get _isLoggedIn => FirebaseAuth.instance.currentUser != null;
-
-  Future<void> _ensureLoggedInThen(VoidCallback onAuthed) async {
-    if (_isLoggedIn) {
-      onAuthed();
-      return;
-    }
-
-    await Get.dialog(barrierDismissible: true, _loginRequiredDialog());
+  List<SpecializedServiceModel> get _filteredSpecialized {
+    if (_query.isEmpty) return _specialized;
+    final q = _norm(_query);
+    return _specialized
+        .where(
+          (s) =>
+              _norm(s.nameEn).contains(q) ||
+              _norm(s.nameAr).contains(q) ||
+              _norm(s.nameHe).contains(q),
+        )
+        .toList();
   }
 
-  Widget _loginRequiredDialog() {
-    return Dialog(
-      backgroundColor: AppColors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18),
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.55)),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.black.withValues(alpha: 0.08),
-              blurRadius: 26,
-              offset: const Offset(0, 14),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 54,
-              height: 54,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.primary.withValues(alpha: 0.10),
-              ),
-              child: Icon(
-                Icons.lock_rounded,
-                color: AppColors.primary,
-                size: 26,
-              ),
-            ),
-            SizedBox(height: 12),
-            Text(
-              AppLocalizations.of(context)!.loginRequired,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 18,
-                color: Theme.of(context).textTheme.bodyLarge?.color,
-              ),
-            ),
-            SizedBox(height: 8),
-            Text(
-              AppLocalizations.of(context)!.youMustLogInFirst,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-                color: AppColors.textSecondary.withValues(alpha: 0.85),
-                height: 1.35,
-              ),
-            ),
-            SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: CommonButton(
-                    onPressed: () => Get.back(),
-                    text: AppLocalizations.of(context)!.notNow,
-                    type: CommonButtonType.outline,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    borderRadius: BorderRadius.circular(14),
-                    textStyle: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: CommonButton(
-                    onPressed: () {
-                      Get.back(); // close dialog
-                      Get.toNamed(AppRoutes.login);
-                    },
-                    text: AppLocalizations.of(context)!.login,
-                    type: CommonButtonType.primary,
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    borderRadius: BorderRadius.circular(14),
-                    elevation: 0,
-                    textStyle: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  void _toggle(String id) =>
+      setState(() => _expandedId = _expandedId == id ? null : id);
 
   // ===========================================================================
   // UI
@@ -243,296 +153,306 @@ class _DepartmentDoctorScreenState extends State<DepartmentDoctorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
+
+    late final String title;
+    late final String subtitle;
+    late final IconData icon;
+
+    switch (widget.serviceType) {
+      case 'radiology':
+        title = l10n.radiologyServices;
+        subtitle = l10n.chooseImagingService;
+        icon = Icons.biotech_rounded;
+        break;
+      case 'cosmetic':
+        title = l10n.cosmeticTreatments;
+        subtitle = l10n.exploreCosmeticTreatments;
+        icon = Icons.spa_rounded;
+        break;
+      default:
+        title = l10n.specializedClinics;
+        subtitle = l10n.chooseSpecialtyToSeeDoctors;
+        icon = Icons.medical_services_rounded;
+    }
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
-            _buildTopSection(),
-            Expanded(child: _buildServiceContent()),
+            DeptHeader(title: title, subtitle: subtitle, icon: icon),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: KeyedSubtree(
+                  key: ValueKey('${widget.serviceType}_${_loading}_$_error'),
+                  child: _buildContent(lang),
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTopSection() {
-    final title = _getTitleForServiceType();
-    final subtitle = _getSubtitleForServiceType();
+  Widget _buildContent(String lang) {
+    switch (widget.serviceType) {
+      case 'radiology':
+        return _buildRadiology(lang);
+      case 'cosmetic':
+        return _buildCosmetic(lang);
+      default:
+        return _buildSpecialized(lang);
+    }
+  }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-      child: Row(
+  Widget _animatedList({
+    required int count,
+    required Widget Function(int index) itemBuilder,
+    Future<void> Function()? onRefresh,
+  }) {
+    final list = ListView.builder(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
+      itemCount: count,
+      itemBuilder: (context, i) => DeptAnimatedEntry(
+        delayMs: (i < 6 ? i : 6) * 50,
+        child: itemBuilder(i),
+      ),
+    );
+
+    if (onRefresh == null) return list;
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: onRefresh,
+      child: list,
+    );
+  }
+
+  // ----------------------------- Specialized ---------------------------------
+
+  Widget _buildSpecialized(String lang) {
+    if (_loading) return const Center(child: CommonLoadingIndicator());
+
+    if (_error) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.white,
+          DeptStateMessage(
+            icon: Icons.wifi_off_rounded,
+            title: deptT(lang, 'حدث خطأ ما', 'Something went wrong', 'משהו השתבש'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              SpecializedCache.clear();
+              _loadSpecialized();
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.primary,
               ),
             ),
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(deptT(lang, 'إعادة المحاولة', 'Retry', 'נסו שוב')),
           ),
-          SizedBox(width: 14),
+        ],
+      );
+    }
+
+    if (_specialized.isEmpty) {
+      return DeptStateMessage(
+        icon: Icons.medical_services_outlined,
+        title: deptT(
+          lang,
+          'لا توجد عيادات متاحة',
+          'No specialized services found',
+          'לא נמצאו שירותים מתמחים',
+        ),
+      );
+    }
+
+    final items = _filteredSpecialized;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: Column(
+        children: [
+          DeptSearchField(
+            controller: _search,
+            hint: deptT(lang, 'ابحث عن تخصص', 'Search specialty', 'חיפוש התמחות'),
+            onChanged: (v) => setState(() => _query = v.trim()),
+            onClear: () {
+              _search.clear();
+              setState(() => _query = '');
+            },
+          ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                    fontFamily: AppFonts.dancingScript,
-                    height: 1,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary.withValues(alpha: 0.75),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _getTitleForServiceType() {
-    switch (widget.serviceType) {
-      case 'radiology':
-        return AppLocalizations.of(context)!.radiologyServices;
-      case 'cosmetic':
-        return AppLocalizations.of(context)!.cosmeticTreatments;
-      case 'specialized':
-      default:
-        return AppLocalizations.of(context)!.specializedClinics;
-    }
-  }
-
-  String _getSubtitleForServiceType() {
-    switch (widget.serviceType) {
-      case 'radiology':
-        return AppLocalizations.of(context)!.chooseImagingService;
-      case 'cosmetic':
-        return AppLocalizations.of(context)!.exploreCosmeticTreatments;
-      case 'specialized':
-      default:
-        return AppLocalizations.of(context)!.chooseSpecialtyToSeeDoctors;
-    }
-  }
-
-  Widget _buildServiceContent() {
-    switch (widget.serviceType) {
-      case 'radiology':
-        return _buildRadiologyContent();
-      case 'cosmetic':
-        return _buildCosmeticContent();
-      case 'specialized':
-      default:
-        return _buildSpecializedContent();
-    }
-  }
-
-  // ================= Specialized =================
-
-  Widget _buildSpecializedContent() {
-    if (specializedLoading || doctorsLoading) {
-      return const Center(child: CommonLoadingIndicator());
-    }
-
-    if (specializedServices.isEmpty) {
-      return const CommonEmptyState(title: "No specialized services found");
-    }
-
-    return ListView.builder(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-      itemCount: specializedServices.length,
-      itemBuilder: (context, index) {
-        final specializedService = specializedServices[index];
-
-        return _buildSpecializedTile(index: index, service: specializedService);
-      },
-    );
-  }
-
-  Widget _buildSpecializedTile({
-    required int index,
-    required SpecializedServiceModel service,
-  }) {
-    final isOpen = expandedIndex == index;
-    final doctors = _getDoctorsForSpecializedService(service: service);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isOpen
-              ? AppColors.primary.withValues(alpha: 0.3)
-              : AppColors.border,
-        ),
-      ),
-      child: Column(
-        children: [
-          ListTile(
-            onTap: () => setState(() => expandedIndex = isOpen ? -1 : index),
-            leading: CircleAvatar(
-              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-              child: ClipOval(
-                child: CachedImageWidget(
-                  imageUrl: service.image,
-                  width: 40,
-                  height: 40,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) {
-                    return Image.asset(
-                      'assets/images/common/Doctor_avatar.jpg',
-                      width: 40,
-                      height: 40,
-                      fit: BoxFit.cover,
-                    );
-                  },
-                ),
-              ),
-            ),
-            title: Text(
-              service.getLocalizedName(Get.locale?.languageCode ?? 'en'),
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-
-                color: isOpen
-                    ? AppColors.primary
-                    : Theme.of(context).textTheme.bodyLarge?.color,
-              ),
-            ),
-            subtitle: Text(
-              service.getLocalizedSubtitle(Get.locale?.languageCode ?? 'en'),
-              style: TextStyle(fontSize: 12),
-            ),
-            trailing: Icon(
-              isOpen ? Icons.expand_less : Icons.expand_more,
-              color: AppColors.primary,
-            ),
-          ),
-          if (isOpen && doctors.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(children: doctors.map(_doctorCard).toList()),
-            ),
-          if (isOpen && doctors.isEmpty)
-            Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                AppLocalizations.of(context)!.noDoctorsAvailableForThis,
-                style: TextStyle(fontSize: 12, color: AppColors.grey),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ================= Radiology =================
-
-  Widget _buildRadiologyContent() {
-    return ListView.builder(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-      itemCount: radiologyController.services.length,
-      itemBuilder: (context, index) {
-        final service = radiologyController.services[index];
-        return _buildRadiologyService(index: index, service: service);
-      },
-    );
-  }
-
-  Widget _buildRadiologyService({
-    required int index,
-    required RadiologyCategoryModel service,
-  }) {
-    final isOpen = expandedIndex == index;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isOpen
-              ? AppColors.primary.withValues(alpha: 0.3)
-              : AppColors.border,
-        ),
-      ),
-      child: Column(
-        children: [
-          ListTile(
-            onTap: () => setState(() => expandedIndex = isOpen ? -1 : index),
-            leading: CircleAvatar(
-              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-              child: ClipOval(
-                child: CachedImageWidget(
-                  imageUrl: service.image,
-                  width: 40,
-                  height: 40,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) {
-                    return Image.asset(
-                      'assets/images/common/Doctor_avatar.jpg',
-                      width: 40,
-                      height: 40,
-                      fit: BoxFit.cover,
-                    );
-                  },
-                ),
-              ),
-            ),
-            title: Text(service.getName('en')),
-            subtitle: Text(
-              "Available ${service.availabilityDay.length} days a week",
-            ),
-            trailing: Icon(
-              isOpen ? Icons.expand_less : Icons.expand_more,
-              color: AppColors.primary,
-            ),
-          ),
-          if (isOpen)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(service.getDesc('en')),
-                  SizedBox(height: 12),
-                  if (service.id == "ct_scan")
-                    SizedBox(
-                      width: double.infinity,
-                      child: CommonButton(
-                        onPressed: () => Get.to(() => CTScanScreen()),
-                        text: "Book CT Scan",
-                        type: CommonButtonType.primary,
-                      ),
+            child: items.isEmpty
+                ? DeptStateMessage(
+                    icon: Icons.search_off_rounded,
+                    title: deptT(
+                      lang,
+                      'لا توجد نتائج مطابقة',
+                      'No matching specialties',
+                      'לא נמצאו התמחויות',
                     ),
-                ],
+                  )
+                : _animatedList(
+                    count: items.length,
+                    onRefresh: () async {
+                      SpecializedCache.clear();
+                      await _loadSpecialized();
+                    },
+                    itemBuilder: (i) => _specializedCard(items[i], lang),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _specializedCard(SpecializedServiceModel s, String lang) {
+    final doctors = _doctorsOf(s);
+    final description = s.getLocalizedDescription(lang);
+    final name = s.getLocalizedName(lang);
+
+    return DeptExpandCard(
+      imageUrl: s.image,
+      title: name,
+      subtitle: s.getLocalizedSubtitle(lang),
+      badge: deptDoctorsLabel(lang, doctors.length),
+      expanded: _expandedId == s.id,
+      onTap: () => _toggle(s.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (description.trim().isNotEmpty) ...[
+            DeptNoteBox(icon: Icons.info_outline_rounded, text: description),
+            const SizedBox(height: 14),
+          ],
+          if (doctors.isEmpty)
+            DeptNoteBox(
+              icon: Icons.person_off_rounded,
+              text: AppLocalizations.of(context)!.noDoctorsAvailableForThis,
+            )
+          else
+            ...doctors.map((d) => _doctorTile(d, name, lang)),
+        ],
+      ),
+    );
+  }
+
+  Widget _doctorTile(DoctorModel d, String specialtyName, String lang) {
+    final name = deptT(
+      lang,
+      d.nameAr.isNotEmpty ? d.nameAr : d.nameEn,
+      d.nameEn,
+      d.nameHe.isNotEmpty ? d.nameHe : d.nameEn,
+    );
+    final title = deptT(
+      lang,
+      d.titleAr.isNotEmpty ? d.titleAr : d.titleEn,
+      d.titleEn,
+      d.titleHe.isNotEmpty ? d.titleHe : d.titleEn,
+    );
+    final l10n = AppLocalizations.of(context)!;
+
+    return DeptDoctorTile(
+      name: name,
+      title: title,
+      specialty: specialtyName,
+      imageUrl: d.image,
+      isTopRated: d.isTopRateEnable,
+      topRatedLabel: deptT(lang, 'الأعلى تقييماً', 'Top Rated', 'מדורג גבוה'),
+      profileLabel: l10n.viewProfile,
+      bookLabel: l10n.book.toUpperCase(),
+      onProfile: () => Get.to(() => DoctorProfilePage(doctor: d)),
+      onBook: () => ensureLoggedInThen(
+        context,
+        () => BookingHelper.onBookNowClicked(context, d),
+      ),
+    );
+  }
+
+  // ------------------------------- Radiology ---------------------------------
+
+  Widget _buildRadiology(String lang) {
+    final services = radiologyController.services;
+
+    if (services.isEmpty) {
+      return DeptStateMessage(
+        icon: Icons.biotech_outlined,
+        title: deptT(
+          lang,
+          'لا توجد خدمات أشعة متاحة',
+          'No radiology services available',
+          'אין שירותי הדמיה זמינים',
+        ),
+      );
+    }
+
+    return _animatedList(
+      count: services.length,
+      itemBuilder: (i) => _radiologyCard(services[i], lang),
+    );
+  }
+
+  Widget _radiologyCard(RadiologyCategoryModel service, String lang) {
+    final days = service.availabilityDay.length;
+    final desc = service.getDesc(lang);
+
+    return DeptExpandCard(
+      imageUrl: service.image,
+      title: service.getName(lang),
+      subtitle: '',
+      badge: deptT(
+        lang,
+        'متاح $days أيام أسبوعياً',
+        'Available $days days a week',
+        'זמין $days ימים בשבוע',
+      ),
+      badgeIcon: Icons.event_available_rounded,
+      fallbackIcon: Icons.biotech_rounded,
+      expanded: _expandedId == service.id,
+      onTap: () => _toggle(service.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (desc.trim().isNotEmpty) ...[
+            DeptNoteBox(icon: Icons.info_outline_rounded, text: desc),
+            const SizedBox(height: 14),
+          ],
+          if (days > 0) ...[
+            Text(
+              deptT(lang, 'أيام التوفر', 'Available days', 'ימי זמינות'),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: service.availabilityDay.keys
+                  .map<Widget>(
+                    (d) => _DayChip(label: deptTranslateDay(d.toString(), lang)),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (service.id == "ct_scan")
+            SizedBox(
+              width: double.infinity,
+              child: CommonButton(
+                onPressed: () => Get.to(() => CTScanScreen()),
+                text: deptT(lang, 'احجز أشعة مقطعية', 'Book CT Scan', 'הזמנת CT'),
+                type: CommonButtonType.primary,
               ),
             ),
         ],
@@ -540,150 +460,64 @@ class _DepartmentDoctorScreenState extends State<DepartmentDoctorScreen> {
     );
   }
 
-  // ================= Cosmetic =================
+  // -------------------------------- Cosmetic ---------------------------------
 
-  Widget _buildCosmeticContent() {
-    return ListView.builder(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-      itemCount: cosmeticController.cosmetics.length,
-      itemBuilder: (context, index) {
-        final cosmetic = cosmeticController.cosmetics[index];
-        return _buildCosmeticService(index: index, cosmetic: cosmetic);
-      },
+  Widget _buildCosmetic(String lang) {
+    final items = cosmeticController.cosmetics;
+
+    if (items.isEmpty) {
+      return DeptStateMessage(
+        icon: Icons.spa_outlined,
+        title: deptT(
+          lang,
+          'لا توجد علاجات تجميلية متاحة',
+          'No cosmetic treatments available',
+          'אין טיפולים קוסמטיים זמינים',
+        ),
+      );
+    }
+
+    return _animatedList(
+      count: items.length,
+      itemBuilder: (i) => _cosmeticCard(items[i], lang),
     );
   }
 
-  Widget _buildCosmeticService({
-    required int index,
-    required CosmeticModel cosmetic,
-  }) {
-    final isOpen = expandedIndex == index;
+  Widget _cosmeticCard(CosmeticModel cosmetic, String lang) {
+    final n = cosmetic.items.length;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      margin: const EdgeInsets.only(bottom: 12),
+    return DeptExpandCard(
+      imageUrl: cosmetic.image,
+      title: cosmetic.title,
+      subtitle: '',
+      badge: deptT(lang, '$n علاج متاح', '$n treatments available', '$n טיפולים זמינים'),
+      badgeIcon: Icons.spa_rounded,
+      fallbackIcon: Icons.spa_rounded,
+      expanded: false,
+    );
+  }
+}
+
+class _DayChip extends StatelessWidget {
+  final String label;
+  const _DayChip({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
       ),
-      child: ListTile(
-        onTap: () => setState(() => expandedIndex = isOpen ? -1 : index),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-          child: ClipOval(
-            child: CachedImageWidget(
-              imageUrl: cosmetic.image,
-              width: 40,
-              height: 40,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) {
-                return Image.asset(
-                  'assets/images/common/Doctor_avatar.jpg',
-                  width: 40,
-                  height: 40,
-                  fit: BoxFit.cover,
-                );
-              },
-            ),
-          ),
-        ),
-        title: Text(cosmetic.title),
-        subtitle: Text("${cosmetic.items.length} treatments available"),
-        trailing: Icon(
-          isOpen ? Icons.expand_less : Icons.expand_more,
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
           color: AppColors.primary,
         ),
-      ),
-    );
-  }
-
-  // ================= Doctor Card =================
-
-  Widget _doctorCard(DoctorModel doctor) {
-    final lang = Get.locale?.languageCode ?? 'en';
-    String doctorName = doctor.nameEn;
-    if (lang == 'ar' && doctor.nameAr.isNotEmpty) doctorName = doctor.nameAr;
-    if (lang == 'he' && doctor.nameHe.isNotEmpty) doctorName = doctor.nameHe;
-
-    String doctorTitle = doctor.titleEn;
-    if (lang == 'ar' && doctor.titleAr.isNotEmpty) doctorTitle = doctor.titleAr;
-    if (lang == 'he' && doctor.titleHe.isNotEmpty) doctorTitle = doctor.titleHe;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              ClipOval(
-                child: CachedImageWidget(
-                  imageUrl: doctor.image,
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) {
-                    return Image.asset(
-                      'assets/images/common/Doctor_avatar.jpg',
-                      width: 56,
-                      height: 56,
-                      fit: BoxFit.cover,
-                    );
-                  },
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      doctorName,
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      doctorTitle,
-                      style: TextStyle(fontSize: 12, color: AppColors.grey),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: CommonButton(
-                  onPressed: () =>
-                      Get.to(() => DoctorProfilePage(doctor: doctor)),
-                  text: AppLocalizations.of(context)!.viewProfile,
-                  type: CommonButtonType.outline,
-                ),
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: CommonButton(
-                  onPressed: () async {
-                    await _ensureLoggedInThen(() {
-                      BookingHelper.onBookNowClicked(context, doctor);
-                    });
-                  },
-                  text: AppLocalizations.of(context)!.book.toUpperCase(),
-                  type: CommonButtonType.primary,
-                  backgroundColor: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

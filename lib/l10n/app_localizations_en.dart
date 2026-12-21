@@ -1184,12 +1184,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get or => 'or';
 
   @override
-  String get continueWithGoogle => 'Continue with Google';
-
-  @override
-  String get continueWithApple => 'Continue with Apple';
-
-  @override
   String get signUp => 'Sign Up';
 
   @override
@@ -1457,4 +1451,179 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noMedicalDevicesFound =>
       'No medical devices available at this time';
+
+  @override
+  String get myBookings => 'My Bookings';
+
+  @override
+  String get manageBookingsEasily => 'Manage your bookings easily';
+
+  @override
+  String get noBookingsFound => 'No bookings found';
+
+  @override
+  String get globalSearchHint => 'Search doctors, specialties, cosmetics...';
+
+  @override
+  String get noResultsFound => 'No results found';
+
+  @override
+  String get specialties => 'Specialties';
+
+  @override
+  String get medicalDepartment => 'Medical Department';
+
+  @override
+  String get radiologyService => 'Radiology Service';
+
+  @override
+  String get cosmeticServices => 'Cosmetic Services';
+
+  @override
+  String get cosmeticService => 'Cosmetic Service';
+
+  @override
+  String get searchClinicPrompt => 'Search for anything in the clinic';
+
+  @override
+  String get recentSearches => 'Recent Searches';
+
+  @override
+  String get noNotificationsSubtitle =>
+      'You\'re all caught up. Appointment reminders and clinic updates will appear here.';
+
+  @override
+  String get routeInfo => 'Route Info';
+
+  @override
+  String get noRoadsFoundDirectDistance =>
+      'No roads found between your location and the clinic. Showing direct distance.';
+
+  @override
+  String get apiError => 'API Error';
+
+  @override
+  String get failedToFetchDirections => 'Failed to fetch directions.';
+
+  @override
+  String get weAreHere => 'We are here';
+
+  @override
+  String get myLocation => 'My Location';
+
+  @override
+  String get locationDataUnavailable => 'Location data not available';
+
+  @override
+  String get enterCouponCode => 'Enter Coupon Code';
+
+  @override
+  String get couponCodeHint => 'Example: O2CLINIC';
+
+  @override
+  String get apply => 'Apply';
+
+  @override
+  String get bookingNotFound => 'Booking not found';
+
+  @override
+  String get couldNotLoadBookingDetails => 'Could not load booking details';
+
+  @override
+  String get homeServices => 'Our services';
+
+  @override
+  String get homeFeaturedDoctors => 'Featured';
+
+  @override
+  String get homeBookTitle => 'Need to see a doctor?';
+
+  @override
+  String get homeBookSubtitle => 'Choose a doctor and a time that suits you';
+
+  @override
+  String get homeBookCta => 'Book an appointment';
+
+  @override
+  String get homeNoDoctors =>
+      'Couldn\'t show doctors. Check your connection and try again.';
+
+  @override
+  String get homeBookingsError => 'Couldn\'t load your appointments';
+
+  @override
+  String get homeNextDay => 'Next day';
+
+  @override
+  String get tourNext => 'Next';
+
+  @override
+  String get tourPrevious => 'Previous';
+
+  @override
+  String get tourSkip => 'Skip';
+
+  @override
+  String get tourFinish => 'Finish';
+
+  @override
+  String get tourReplay => 'Replay App Tour';
+
+  @override
+  String get tourOverviewTitle => 'Welcome to O2 Clinic';
+
+  @override
+  String get tourOverviewDesc =>
+      'Quickly access clinic services, location, doctors, radiology, and cosmetics from one place.';
+
+  @override
+  String get tourBookTitle => 'Book an Appointment';
+
+  @override
+  String get tourBookDesc =>
+      'Tap here to start a new booking and choose the service or specialty you need.';
+
+  @override
+  String get tourMyBookingsTitle => 'My Bookings';
+
+  @override
+  String get tourMyBookingsDesc =>
+      'View your upcoming appointment, check its status and details, and manage all your bookings.';
+
+  @override
+  String get tourNotificationsTitle => 'Notifications';
+
+  @override
+  String get tourNotificationsDesc =>
+      'Stay updated with appointment reminders, booking updates, and account alerts.';
+
+  @override
+  String get tourProfileTitle => 'Your Profile';
+
+  @override
+  String get tourProfileDesc =>
+      'Access your account details, language, theme preferences, and app settings.';
+
+  @override
+  String get tourSearchTitle => 'Quick Search';
+
+  @override
+  String get tourSearchDesc =>
+      'Find any doctor, specialty, or medical service in seconds.';
+
+  @override
+  String get authGateTitle => 'Login Required';
+
+  @override
+  String get authGateDescription =>
+      'Please sign in or create an account to use this feature and access the full application experience.';
+
+  @override
+  String get authGateLogin => 'Log In';
+
+  @override
+  String get authGateRegister => 'Create Account';
+
+  @override
+  String get authGateNotNow => 'Not Now';
 }

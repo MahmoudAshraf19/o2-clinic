@@ -1,19 +1,26 @@
 // ignore_for_file: use_build_context_synchronously
-import 'package:o2_clinic/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
-import '../../../../common/widgets/common_button.dart';
+import 'package:get/get.dart';
+import 'package:o2_clinic/common/models/fs_doctor_model.dart';
+import 'package:o2_clinic/core/services/offline/offline_manager.dart';
+import 'package:o2_clinic/core/widgets/offline/o2_offline_screen.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
+import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
+import 'package:o2_clinic/core/motion/app_motion.dart';
+import 'package:o2_clinic/core/motion/app_transitions.dart';
+import 'package:o2_clinic/core/theme/app_colors.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
+import 'package:o2_clinic/features/doctors/data/services/doctors_cache_service.dart';
+import 'package:o2_clinic/features/services/data/models/fs_specialized_service_model.dart';
+import 'package:o2_clinic/features/services/data/services/fs_specialized_cache.dart';
+import 'package:o2_clinic/common/widgets/dept_login_guard.dart';
+import 'package:o2_clinic/features/booking/utils/booking_helper.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/o2_page_header.dart';
-import '../../../../common/models/fs_doctor_model.dart';
-import '../../../services/data/models/fs_specialized_service_model.dart';
-import '../../data/services/doctors_cache_service.dart';
-import '../../../services/data/services/fs_specialized_cache.dart';
 import '../screens/all_doctor_profile_page.dart';
 import '../widgets/all_category_chips.dart';
 import '../widgets/all_doctor_card.dart';
 import '../widgets/all_search_bar.dart';
-import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 
 class AllDoctorsScreen extends StatefulWidget {
   const AllDoctorsScreen({super.key, this.onBack, this.showBackButton = true});
@@ -26,17 +33,17 @@ class AllDoctorsScreen extends StatefulWidget {
 }
 
 class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
+  static const int _pageSize = 10;
+
   final TextEditingController _searchController = TextEditingController();
 
   List<DoctorModel> _allDoctors = [];
+  List<SpecializedServiceModel> _specialized = [];
   List<DoctorModel> _filteredDoctors = [];
-  Map<String, String> _categories = {'All': 'All'};
-  Map<String, String> _categoryMap = {};
   bool _isLoading = true;
+  bool _hasError = false;
   String _selectedCategory = 'All';
-  String? _errorMessage;
-  int _displayCount = 10;
-
+  int _displayCount = _pageSize;
   String _query = '';
 
   @override
@@ -51,12 +58,16 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
     super.dispose();
   }
 
+  // ===========================================================================
+  // Data
+  // ===========================================================================
+
   Future<void> _loadData() async {
     try {
       if (mounted) {
         setState(() {
           _isLoading = true;
-          _errorMessage = null;
+          _hasError = false;
         });
       }
 
@@ -68,59 +79,11 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
       final doctors = results[0] as List<DoctorModel>;
       final specialized = results[1] as List<SpecializedServiceModel>;
 
-      final Map<String, String> categoryMap = {};
-      final locale = Localizations.localeOf(context).languageCode;
-
-      for (final item in specialized) {
-        final englishLabel = item.nameEn;
-        String localized = englishLabel;
-
-        if (locale == 'ar' && item.nameAr.isNotEmpty) {
-          localized = item.nameAr;
-        } else if (locale == 'he' && item.nameHe.isNotEmpty) {
-          localized = item.nameHe;
-        }
-
-        if (englishLabel.isNotEmpty) {
-          final key = _normalizeCategory(englishLabel);
-          categoryMap[key] = localized;
-        }
-
-        if (item.id.isNotEmpty) {
-          final idKey = _normalizeCategory(item.id);
-          categoryMap[idKey] = localized;
-        }
-      }
-
-      for (final doctor in doctors) {
-        final key = _normalizeCategory(doctor.specialty);
-        if (key.isNotEmpty) {
-          categoryMap.putIfAbsent(
-            key,
-            () => _beautifyCategory(doctor.specialty),
-          );
-        }
-      }
-
-      final Map<String, String> uniqueCategories = {'All': 'All'};
-      final Set<String> seenValues = {};
-
-      for (final val in categoryMap.values) {
-        if (!seenValues.contains(val)) {
-          seenValues.add(val);
-          uniqueCategories[val] = val;
-        }
-      }
-
       if (!mounted) return;
 
       setState(() {
         _allDoctors = doctors;
-        _categoryMap = categoryMap;
-        _categories = uniqueCategories;
-        if (!_categories.containsKey(_selectedCategory)) {
-          _selectedCategory = 'All';
-        }
+        _specialized = specialized;
         _filteredDoctors = _buildFilteredDoctors();
         _isLoading = false;
       });
@@ -128,7 +91,7 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
       debugPrint('💥 LOAD DOCTORS SCREEN ERROR: $e');
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Failed to load doctors';
+        _hasError = true;
         _isLoading = false;
       });
     }
@@ -143,7 +106,7 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
   void _onSearchChanged(String value) {
     setState(() {
       _query = value.trim().toLowerCase();
-      _displayCount = 10;
+      _displayCount = _pageSize;
       _filteredDoctors = _buildFilteredDoctors();
     });
   }
@@ -151,30 +114,113 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
   void _onCategorySelected(String category) {
     setState(() {
       _selectedCategory = category;
-      _displayCount = 10;
+      _displayCount = _pageSize;
       _filteredDoctors = _buildFilteredDoctors();
     });
+  }
+
+  SpecializedServiceModel? _matchSpecialized(String rawSpecialty) {
+    final target = _normalizeCategory(rawSpecialty);
+    if (target.isEmpty) return null;
+
+    for (final item in _specialized) {
+      if (_normalizeCategory(item.id) == target ||
+          _normalizeCategory(item.nameEn) == target ||
+          _normalizeCategory(item.nameAr) == target ||
+          _normalizeCategory(item.nameHe) == target) {
+        return item;
+      }
+    }
+
+    // Fuzzy token fallback (handles minor spelling drift like thoracic_sugery_endoscopy)
+    final targetTokens = rawSpecialty
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\u0600-\u06FF\u0590-\u05FF]+'), ' ')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.length >= 3)
+        .toSet();
+    if (targetTokens.isEmpty) return null;
+
+    SpecializedServiceModel? best;
+    int bestScore = 0;
+    for (final item in _specialized) {
+      final candidateStr = '${item.id} ${item.nameEn} ${item.nameAr} ${item.nameHe}';
+      final candidateTokens = candidateStr
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9\u0600-\u06FF\u0590-\u05FF]+'), ' ')
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((t) => t.length >= 3)
+          .toSet();
+      int score = 0;
+      for (final t in targetTokens) {
+        if (candidateTokens.contains(t) ||
+            candidateTokens.any((c) => c.startsWith(t) || t.startsWith(c))) {
+          score++;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = item;
+      }
+    }
+    return bestScore >= 1 ? best : null;
+  }
+
+  String _canonicalCategoryKey(DoctorModel doctor) {
+    final matched = _matchSpecialized(doctor.specialty);
+    if (matched != null && matched.id.isNotEmpty) {
+      return _normalizeCategory(matched.id);
+    }
+    return _normalizeCategory(doctor.specialty);
+  }
+
+  String _specialtyOf(DoctorModel doctor) {
+    final locale = mounted ? Localizations.localeOf(context).languageCode : 'en';
+    final matched = _matchSpecialized(doctor.specialty);
+    if (matched != null) {
+      return matched.getLocalizedName(locale);
+    }
+    return _beautifyCategory(doctor.specialty);
+  }
+
+  Map<String, String> _buildLocalizedCategories() {
+    final locale = Localizations.localeOf(context).languageCode;
+    final Map<String, String> result = {'All': 'All'};
+
+    for (final item in _specialized) {
+      final key = _normalizeCategory(item.id.isNotEmpty ? item.id : item.nameEn);
+      if (key.isEmpty) continue;
+      result[key] = item.getLocalizedName(locale);
+    }
+
+    for (final doctor in _allDoctors) {
+      final key = _canonicalCategoryKey(doctor);
+      if (key.isEmpty) continue;
+      result.putIfAbsent(key, () => _specialtyOf(doctor));
+    }
+
+    return result;
   }
 
   List<DoctorModel> _buildFilteredDoctors() {
     final query = _query;
 
     return _allDoctors.where((doctor) {
-      final matchesSearch =
-          query.isEmpty ||
+      final localizedSpec = _specialtyOf(doctor).toLowerCase();
+      final matchesSearch = query.isEmpty ||
           doctor.nameEn.toLowerCase().contains(query) ||
           doctor.nameAr.toLowerCase().contains(query) ||
           doctor.nameHe.toLowerCase().contains(query) ||
           doctor.specialty.toLowerCase().contains(query) ||
+          localizedSpec.contains(query) ||
           doctor.titleEn.toLowerCase().contains(query) ||
           doctor.titleAr.toLowerCase().contains(query) ||
           doctor.titleHe.toLowerCase().contains(query);
 
-      final localizedSpecialty =
-          _categoryMap[_normalizeCategory(doctor.specialty)] ??
-          _beautifyCategory(doctor.specialty);
-      final matchesCategory =
-          _selectedCategory == 'All' || localizedSpecialty == _selectedCategory;
+      final matchesCategory = _selectedCategory == 'All' ||
+          _canonicalCategoryKey(doctor) == _selectedCategory;
 
       return matchesSearch && matchesCategory;
     }).toList();
@@ -182,13 +228,8 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
 
   String _normalizeCategory(String value) {
     return value
-        .replaceAll(
-          RegExp(r'[^a-zA-Z0-9\u0600-\u06FF\u0590-\u05FF\s]'),
-          ' ',
-        ) // support arabic/hebrew if needed, but mainly for english special chars
-        .trim()
         .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ');
+        .replaceAll(RegExp(r'[^a-z0-9\u0600-\u06FF\u0590-\u05FF]'), '');
   }
 
   String _beautifyCategory(String value) {
@@ -202,13 +243,50 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
         .join(' ');
   }
 
+  String _t(String ar, String en, String he) {
+    final lang = Localizations.localeOf(context).languageCode;
+    if (lang == 'ar') return ar;
+    if (lang == 'he') return he;
+    return en;
+  }
+
+  String _countLabel(int n) {
+    final lang = Localizations.localeOf(context).languageCode;
+    if (lang == 'ar') {
+      if (n == 1) return 'طبيب واحد';
+      if (n == 2) return 'طبيبان';
+      return n <= 10 ? '$n أطباء' : '$n طبيب';
+    }
+    if (lang == 'he') return n == 1 ? 'רופא אחד' : '$n רופאים';
+    return n == 1 ? '1 doctor' : '$n doctors';
+  }
+
+  void _openProfile(DoctorModel doctor, String heroTag) {
+    O2Nav.to(
+      () => DoctorProfilePage(
+        doctor: doctor,
+        localizedSpecialty: _specialtyOf(doctor),
+        heroTag: heroTag,
+      ),
+      type: O2TransitionType.heroSurface,
+    );
+  }
+
+  // ===========================================================================
+  // UI
+  // ===========================================================================
+
   Widget _buildTopSection() {
+    final accent = AppColors.primaryAccentOf(context);
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
       child: Row(
         children: [
           if (widget.showBackButton) ...[
-            O2BackButton(onTap: widget.onBack ?? () => Navigator.of(context).pop()),
+            O2BackButton(
+              onTap: widget.onBack ?? () => Navigator.of(context).pop(),
+            ),
             const SizedBox(width: 14),
           ],
           Expanded(
@@ -217,19 +295,24 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
               children: [
                 Text(
                   AppLocalizations.of(context)!.allDoctors,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.4,
                     color: AppColors.textPrimaryOf(context),
-                    height: 1.15,
+                    height: 1.12,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   AppLocalizations.of(context)!.chooseYourSpecialist,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
+                    height: 1.35,
                     color: AppColors.textSecondaryOf(context),
                     fontWeight: FontWeight.w500,
                   ),
@@ -237,6 +320,31 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
               ],
             ),
           ),
+          if (!_isLoading && !_hasError) ...[
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.people_alt_rounded, size: 16, color: accent),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${_allDoctors.length}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -252,155 +360,344 @@ class _AllDoctorsScreenState extends State<AllDoctorsScreen> {
             _buildTopSection(),
             Expanded(
               child: RefreshIndicator(
+                color: AppColors.primary,
                 onRefresh: _refresh,
                 child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
                   slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SearchBarWidget(
-                              controller: _searchController,
-                              onChanged: _onSearchChanged,
-                            ),
-                            const SizedBox(height: 18),
-                            CategoryChips(
-                              categories: _categories,
-                              selectedCategory: _selectedCategory,
-                              onSelected: _onCategorySelected,
-                            ),
-                          ],
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                        child: SearchBarWidget(
+                          controller: _searchController,
+                          onChanged: _onSearchChanged,
                         ),
                       ),
                     ),
-                    if (_isLoading)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: CommonLoadingIndicator()),
-                      )
-                    else if (_errorMessage != null)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Text(
-                            _errorMessage == 'Failed to load doctors'
-                                ? AppLocalizations.of(
-                                    context,
-                                  )!.failedToLoadDoctors
-                                : _errorMessage!,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      )
-                    else if (_filteredDoctors.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Image.asset(
-                                'assets/images/no_doctors_found.png',
-                                width: 250,
-                                height: 250,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                AppLocalizations.of(context)!.noDoctorsFound,
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryAccentOf(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              if (index == _displayCount &&
-                                  _displayCount < _filteredDoctors.length) {
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                  ),
-                                  child: CommonButton(
-                                    onPressed: () {
-                                      setState(() {
-                                        _displayCount += 10;
-                                      });
-                                    },
-                                    text: Localizations.localeOf(
-                                              context,
-                                            ).languageCode ==
-                                            'ar'
-                                        ? 'عرض المزيد'
-                                        : 'Load More',
-                                    type: CommonButtonType.outline,
-                                  ),
-                                );
-                              }
-
-                              final doctor = _filteredDoctors[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: DoctorCard(
-                                  doctor: doctor,
-                                  localizedSpecialty:
-                                      _categories[_normalizeCategory(
-                                        doctor.specialty,
-                                      )],
-                                  onViewProfile: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => DoctorProfilePage(
-                                          doctor: doctor,
-                                          localizedSpecialty:
-                                              _categories[_normalizeCategory(
-                                                doctor.specialty,
-                                              )],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  onBook: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => DoctorProfilePage(
-                                          doctor: doctor,
-                                          localizedSpecialty:
-                                              _categories[_normalizeCategory(
-                                                doctor.specialty,
-                                              )],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              );
-                            },
-                            childCount: _displayCount < _filteredDoctors.length
-                                ? _displayCount + 1
-                                : _filteredDoctors.length,
-                          ),
+                    SliverPersistentHeader(
+                      pinned: true,
+                      delegate: _PinnedHeaderDelegate(
+                        height: 62,
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        child: CategoryChips(
+                          categories: _buildLocalizedCategories(),
+                          selectedCategory: _selectedCategory,
+                          onSelected: _onCategorySelected,
                         ),
                       ),
+                    ),
+                    ..._buildBodySlivers(),
                   ],
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildBodySlivers() {
+    if (_isLoading) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, i) => const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: _SkeletonCard(),
+              ),
+              childCount: 4,
+            ),
+          ),
+        ),
+      ];
+    }
+
+    final isOffline =
+        Get.isRegistered<OfflineManager>() && OfflineManager.instance.isOffline;
+
+    if (_hasError || (_allDoctors.isEmpty && isOffline)) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: O2OfflineScreen(
+            embedded: true,
+            onRetry: _loadData,
+          ),
+        ),
+      ];
+    }
+
+    if (_filteredDoctors.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _buildMessage(
+            image: 'assets/images/no_doctors_found.png',
+            icon: Icons.search_off_rounded,
+            title: AppLocalizations.of(context)!.noDoctorsFound,
+          ),
+        ),
+      ];
+    }
+
+    final hasMore = _displayCount < _filteredDoctors.length;
+    final visibleCount = hasMore ? _displayCount : _filteredDoctors.length;
+
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _countLabel(_filteredDoctors.length),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              if (index == visibleCount) {
+                final remaining = _filteredDoctors.length - _displayCount;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: CommonButton(
+                    onPressed: () => setState(() => _displayCount += _pageSize),
+                    text:
+                        '${_t('عرض المزيد', 'Load More', 'טען עוד')} ($remaining)',
+                    type: CommonButtonType.outline,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                );
+              }
+
+              final doctor = _filteredDoctors[index];
+              final heroTag = O2HeroTags.doctorAvatar(
+                doctor.id.isNotEmpty ? doctor.id : '${doctor.nameEn}_$index',
+                scope: 'all_doctors',
+              );
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: DoctorCard(
+                  key: ValueKey('doc_${doctor.nameEn}_$index'),
+                  doctor: doctor,
+                  localizedSpecialty: _specialtyOf(doctor),
+                  heroTag: heroTag,
+                  onViewProfile: () => _openProfile(doctor, heroTag),
+                  onBook: () => ensureLoggedInThen(
+                    context,
+                    () => BookingHelper.onBookNowClicked(context, doctor),
+                  ),
+                ),
+              );
+            },
+            childCount: hasMore ? visibleCount + 1 : visibleCount,
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _buildMessage({
+    String? image,
+    required IconData icon,
+    required String title,
+    Widget? action,
+  }) {
+    final accent = AppColors.primaryAccentOf(context);
+
+    return Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (image != null)
+            Image.asset(
+              image,
+              width: 220,
+              height: 220,
+              errorBuilder: (_, _, _) => _iconBubble(icon, accent),
+            )
+          else
+            _iconBubble(icon, accent),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          if (action != null) ...[const SizedBox(height: 18), action],
+        ],
+      ),
+    );
+  }
+
+  Widget _iconBubble(IconData icon, Color accent) {
+    return Container(
+      width: 88,
+      height: 88,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: accent.withValues(alpha: 0.10),
+      ),
+      child: Icon(icon, size: 42, color: accent),
+    );
+  }
+}
+
+// ============================================================================
+// Pinned chips header
+// ============================================================================
+
+class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _PinnedHeaderDelegate({
+    required this.height,
+    required this.color,
+    required this.child,
+  });
+
+  final double height;
+  final Color color;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(
+      color: color,
+      alignment: Alignment.center,
+      decoration: null,
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedHeaderDelegate old) => true;
+}
+
+// ============================================================================
+// Loading skeleton
+// ============================================================================
+
+class _SkeletonCard extends StatefulWidget {
+  const _SkeletonCard();
+
+  @override
+  State<_SkeletonCard> createState() => _SkeletonCardState();
+}
+
+class _SkeletonCardState extends State<_SkeletonCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1000),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _bar(BuildContext context, {double? w, double h = 12}) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: AppColors.elevatedSurfaceOf(context),
+          borderRadius: BorderRadius.circular(8),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.borderOf(context)),
+        ),
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 96,
+                  height: 118,
+                  decoration: BoxDecoration(
+                    color: AppColors.elevatedSurfaceOf(context),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(context, h: 16),
+                      const SizedBox(height: 10),
+                      _bar(context, w: 140),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          _bar(context, w: 70, h: 22),
+                          const SizedBox(width: 8),
+                          _bar(context, w: 60, h: 22),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _bar(context, w: 46, h: 44),
+                const SizedBox(width: 8),
+                Expanded(child: _bar(context, h: 44)),
+                const SizedBox(width: 8),
+                Expanded(child: _bar(context, h: 44)),
+              ],
             ),
           ],
         ),

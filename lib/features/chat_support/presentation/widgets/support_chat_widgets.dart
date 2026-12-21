@@ -64,7 +64,9 @@ class SupportChatTile extends StatelessWidget {
     super.key,
     this.title,
     this.avatar,
+    this.avatarUrl,
     this.showOnlineIndicator = true,
+    this.unreadCount = 0,
     required this.lastMessage,
     required this.lastMessageTime,
     required this.onTap,
@@ -72,13 +74,36 @@ class SupportChatTile extends StatelessWidget {
 
   final String? title;
   final ImageProvider? avatar;
+  final String? avatarUrl;
   final bool showOnlineIndicator;
+  final int unreadCount;
   final String lastMessage;
   final String lastMessageTime;
   final VoidCallback onTap;
 
+  String _resolveLastMessage(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final trimmed = lastMessage.trim();
+    if (trimmed.isEmpty || trimmed == '__TAP_TO_START__') {
+      return l10n.tapToStartChat;
+    }
+    return switch (trimmed) {
+      '__WELCOME_MESSAGE_SHORT__' => l10n.welcomeToSupportShort,
+      '__WELCOME_MESSAGE_FULL__' => l10n.welcomeToSupportFull,
+      '__ATTACHMENT_PHOTO__' => l10n.photo,
+      '__ATTACHMENT_VIDEO__' => l10n.video,
+      '__ATTACHMENT_VOICE__' => l10n.voiceNote,
+      '__ATTACHMENT_MESSAGE__' => l10n.chatMessage,
+      _ => trimmed,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasUnread = unreadCount > 0;
+    final accent = AppColors.primaryAccentOf(context);
+
     return Material(
       color: AppColors.transparent,
       child: InkWell(
@@ -87,14 +112,16 @@ class SupportChatTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark 
-                ? AppColors.brandBlue.withValues(alpha: 0.05) 
+            color: isDark
+                ? AppColors.brandBlue.withValues(alpha: 0.05)
                 : AppColors.white,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark 
-                  ? AppColors.brandBlue.withValues(alpha: 0.15) 
-                  : AppColors.outlineVariant.withValues(alpha: .25),
+              color: hasUnread
+                  ? accent.withValues(alpha: isDark ? 0.45 : 0.35)
+                  : (isDark
+                        ? AppColors.brandBlue.withValues(alpha: 0.15)
+                        : AppColors.outlineVariant.withValues(alpha: .25)),
             ),
           ),
           child: Row(
@@ -103,12 +130,24 @@ class SupportChatTile extends StatelessWidget {
                 children: [
                   CommonAvatar(
                     size: 56,
-                    backgroundColor: AppColors.surfaceContainerHigh,
-                    imageProvider: avatar ?? const AssetImage('assets/images/logos/logo.png'),
+                    backgroundColor: AppColors.elevatedSurfaceOf(context),
+                    imageUrl: (avatarUrl != null && avatarUrl!.trim().isNotEmpty)
+                        ? avatarUrl!.trim()
+                        : null,
+                    imageProvider:
+                        (avatarUrl == null || avatarUrl!.trim().isEmpty)
+                        ? (avatar ??
+                              const AssetImage('assets/images/logos/logo.png'))
+                        : null,
+                    fallbackWidget: Icon(
+                      Icons.person_rounded,
+                      size: 26,
+                      color: accent,
+                    ),
                   ),
                   if (showOnlineIndicator)
-                    Positioned(
-                      right: 0,
+                    PositionedDirectional(
+                      end: 0,
                       bottom: 0,
                       child: Container(
                         width: 12,
@@ -129,38 +168,45 @@ class SupportChatTile extends StatelessWidget {
                   children: [
                     Text(
                       title ?? AppLocalizations.of(context)!.o2Clinic,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: Theme.of(context).brightness == Brightness.dark 
-                            ? AppColors.pureWhite 
-                            : AppColors.black,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      lastMessage == '__WELCOME_MESSAGE_SHORT__'
-                          ? AppLocalizations.of(context)!.welcomeToSupportShort
-                          : lastMessage == '__WELCOME_MESSAGE_FULL__'
-                          ? AppLocalizations.of(context)!.welcomeToSupportFull
-                          : lastMessage == '__ATTACHMENT_PHOTO__'
-                          ? AppLocalizations.of(context)!.photo
-                          : lastMessage == '__ATTACHMENT_VIDEO__'
-                          ? AppLocalizations.of(context)!.video
-                          : lastMessage == '__ATTACHMENT_VOICE__'
-                          ? AppLocalizations.of(context)!.voiceNote
-                          : lastMessage == '__ATTACHMENT_MESSAGE__'
-                          ? AppLocalizations.of(context)!.chatMessage
-                          : lastMessage,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).brightness == Brightness.dark 
-                            ? AppColors.pureWhite.withValues(alpha: 0.7) 
-                            : AppColors.grey600,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? AppColors.pureWhite : AppColors.black,
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    Builder(
+                      builder: (context) {
+                        final resolved = _resolveLastMessage(context);
+                        final msgDir = detectTextDirection(
+                          resolved,
+                          fallback: Directionality.of(context),
+                        );
+                        return Text(
+                          resolved,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: msgDir,
+                          textAlign: TextAlign.start,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: hasUnread
+                                ? (isDark
+                                      ? AppColors.pureWhite
+                                      : AppColors.black)
+                                : (isDark
+                                      ? AppColors.pureWhite.withValues(
+                                          alpha: 0.7,
+                                        )
+                                      : AppColors.grey600),
+                            fontWeight: hasUnread
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -168,21 +214,61 @@ class SupportChatTile extends StatelessWidget {
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    lastMessageTime,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Theme.of(context).brightness == Brightness.dark 
-                          ? AppColors.pureWhite.withValues(alpha: 0.5) 
-                          : AppColors.grey600,
-                      fontWeight: FontWeight.w600,
+                  if (lastMessageTime.isNotEmpty)
+                    Text(
+                      lastMessageTime,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: hasUnread
+                            ? accent
+                            : (isDark
+                                  ? AppColors.pureWhite.withValues(alpha: 0.55)
+                                  : AppColors.grey600),
+                        fontWeight: hasUnread
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 8),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.grey500,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasUnread) ...[
+                        Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 22,
+                            minHeight: 22,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            unreadCount > 99 ? '99+' : '$unreadCount',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.white,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      // chevron_right_rounded has matchTextDirection: true, so it
+                      // renders '>' in LTR and '<' in RTL automatically.
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.grey500,
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -435,6 +521,11 @@ class ChatComposer extends StatelessWidget {
                               type: CommonTextFieldType.multiline,
                               showBorder: false,
                               filled: false,
+                              textDirection: detectTextDirection(
+                                controller.currentText.value,
+                                fallback: Directionality.of(context),
+                              ),
+                              textAlign: TextAlign.start,
                               contentPadding: const EdgeInsets.symmetric(
                                 vertical: 14,
                               ),
@@ -515,11 +606,13 @@ class ChatComposer extends StatelessWidget {
 class ChatMessageBubble extends StatelessWidget {
   final ChatMessage message;
   final String? agentAvatarUrl;
+  final VoidCallback? onReportMessage;
 
   const ChatMessageBubble({
     super.key,
     required this.message,
     this.agentAvatarUrl,
+    this.onReportMessage,
   });
 
   @override
@@ -528,17 +621,26 @@ class ChatMessageBubble extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final Widget bubble;
     if (message.kind == ChatMessageKind.image ||
         message.kind == ChatMessageKind.video ||
         message.kind == ChatMessageKind.voice) {
-      return message.isUser
+      bubble = message.isUser
           ? _UserMediaBubble(message: message)
           : _AgentMediaBubble(message: message, avatarUrl: agentAvatarUrl);
+    } else {
+      bubble = message.isUser
+          ? _UserBubble(message: message)
+          : _AgentBubble(message: message, avatarUrl: agentAvatarUrl);
     }
 
-    return message.isUser
-        ? _UserBubble(message: message)
-        : _AgentBubble(message: message, avatarUrl: agentAvatarUrl);
+    if (!message.isUser && onReportMessage != null) {
+      return GestureDetector(
+        onLongPress: onReportMessage,
+        child: bubble,
+      );
+    }
+    return bubble;
   }
 }
 
@@ -571,32 +673,46 @@ class _AgentBubble extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: Theme.of(context).cardColor,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(18),
-                    topRight: Radius.circular(18),
-                    bottomLeft: Radius.circular(4),
-                    bottomRight: Radius.circular(18),
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(18),
+                    topEnd: Radius.circular(18),
+                    bottomStart: Radius.circular(4),
+                    bottomEnd: Radius.circular(18),
                   ),
                 ),
-                child: Text(
-                  message.text == '__WELCOME_MESSAGE_FULL__'
-                      ? AppLocalizations.of(context)!.welcomeToSupportFull
-                      : message.text == '__WELCOME_MESSAGE_SHORT__'
-                      ? AppLocalizations.of(context)!.welcomeToSupportShort
-                      : message.text,
-                  style: TextStyle(
-                    height: 1.5,
-                    fontSize: 14,
-                    color: Theme.of(context).brightness == Brightness.dark ? AppColors.white : AppColors.colorFF1E293B,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child: Builder(
+                  builder: (context) {
+                    final rawText = message.text == '__WELCOME_MESSAGE_FULL__'
+                        ? AppLocalizations.of(context)!.welcomeToSupportFull
+                        : message.text == '__WELCOME_MESSAGE_SHORT__'
+                        ? AppLocalizations.of(context)!.welcomeToSupportShort
+                        : message.text;
+                    final fallbackDir = Directionality.of(context);
+                    final msgDir = detectTextDirection(
+                      rawText,
+                      fallback: fallbackDir,
+                    );
+                    return Text(
+                      formatBidiParagraphs(rawText, fallback: fallbackDir),
+                      textDirection: msgDir,
+                      textAlign: TextAlign.start,
+                      style: TextStyle(
+                        height: 1.5,
+                        fontSize: 14,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppColors.white
+                            : AppColors.colorFF1E293B,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 4),
               Padding(
-                padding: const EdgeInsets.only(left: 4),
+                padding: const EdgeInsetsDirectional.only(start: 4),
                 child: Text(
-                  formatTime(message.createdAt),
+                  formatMessageTime(context, message.createdAt),
                   style: TextStyle(
                     fontSize: 10,
                     color: AppColors.grey600,
@@ -622,7 +738,7 @@ class _UserBubble extends StatelessWidget {
     final maxBubbleWidth = (screenWidth * 0.78).clamp(260.0, 480.0);
 
     return Align(
-      alignment: Alignment.centerRight,
+      alignment: AlignmentDirectional.centerEnd,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxBubbleWidth),
         child: Column(
@@ -632,11 +748,11 @@ class _UserBubble extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: const BoxDecoration(
                 color: AppColors.chatUserBubble,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(18),
-                  topRight: Radius.circular(18),
-                  bottomLeft: Radius.circular(18),
-                  bottomRight: Radius.circular(4),
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: Radius.circular(18),
+                  topEnd: Radius.circular(18),
+                  bottomStart: Radius.circular(18),
+                  bottomEnd: Radius.circular(4),
                 ),
               ),
               child: Column(
@@ -649,14 +765,28 @@ class _UserBubble extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  Text(
-                    message.text,
-                    style: const TextStyle(
-                      color: AppColors.pureWhite,
-                      height: 1.5,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final fallbackDir = Directionality.of(context);
+                      final msgDir = detectTextDirection(
+                        message.text,
+                        fallback: fallbackDir,
+                      );
+                      return Text(
+                        formatBidiParagraphs(
+                          message.text,
+                          fallback: fallbackDir,
+                        ),
+                        textDirection: msgDir,
+                        textAlign: TextAlign.start,
+                        style: const TextStyle(
+                          color: AppColors.pureWhite,
+                          height: 1.5,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -666,7 +796,7 @@ class _UserBubble extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  formatTime(message.createdAt),
+                  formatMessageTime(context, message.createdAt),
                   style: TextStyle(
                     fontSize: 10,
                     color: AppColors.grey600,
@@ -710,11 +840,11 @@ class _AgentMediaBubble extends StatelessWidget {
             message: message,
             backgroundColor: AppColors.surfaceContainerHigh,
             textColor: AppColors.black87,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(8),
-              topRight: Radius.circular(20),
-              bottomLeft: Radius.circular(20),
-              bottomRight: Radius.circular(20),
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(8),
+              topEnd: Radius.circular(20),
+              bottomStart: Radius.circular(20),
+              bottomEnd: Radius.circular(20),
             ),
             isUser: false,
           ),
@@ -732,18 +862,18 @@ class _UserMediaBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.centerRight,
+      alignment: AlignmentDirectional.centerEnd,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 320),
         child: _MediaCard(
           message: message,
           backgroundColor: AppColors.primary,
           textColor: AppColors.white,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(20),
-            topRight: Radius.circular(8),
-            bottomLeft: Radius.circular(20),
-            bottomRight: Radius.circular(20),
+          borderRadius: const BorderRadiusDirectional.only(
+            topStart: Radius.circular(20),
+            topEnd: Radius.circular(8),
+            bottomStart: Radius.circular(20),
+            bottomEnd: Radius.circular(20),
           ),
           isUser: true,
         ),
@@ -756,7 +886,7 @@ class _MediaCard extends StatelessWidget {
   final ChatMessage message;
   final Color backgroundColor;
   final Color textColor;
-  final BorderRadius borderRadius;
+  final BorderRadiusGeometry borderRadius;
   final bool isUser;
 
   const _MediaCard({
@@ -790,14 +920,25 @@ class _MediaCard extends StatelessWidget {
             _VoicePreview(url: attachment.url),
           if (message.text.isNotEmpty) ...[
             if (attachment != null) const SizedBox(height: 10),
-            Text(
-              message.text,
-              style: TextStyle(
-                color: textColor,
-                height: 1.45,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
+            Builder(
+              builder: (context) {
+                final fallbackDir = Directionality.of(context);
+                final msgDir = detectTextDirection(
+                  message.text,
+                  fallback: fallbackDir,
+                );
+                return Text(
+                  formatBidiParagraphs(message.text, fallback: fallbackDir),
+                  textDirection: msgDir,
+                  textAlign: TextAlign.start,
+                  style: TextStyle(
+                    color: textColor,
+                    height: 1.45,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                );
+              },
             ),
           ],
           const SizedBox(height: 6),
@@ -805,7 +946,7 @@ class _MediaCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                formatTime(message.createdAt),
+                formatMessageTime(context, message.createdAt),
                 style: TextStyle(
                   fontSize: 10,
                   color: isUser ? AppColors.white70 : AppColors.grey600,
@@ -957,6 +1098,11 @@ class _VideoViewerState extends State<_VideoViewer> {
   @override
   void initState() {
     super.initState();
+    _initPlayer();
+  }
+
+  void _initPlayer() {
+    _controller?.dispose();
     final bool isNetwork =
         widget.url.startsWith('http') || widget.url.startsWith('blob:');
     _controller = isNetwork
@@ -985,8 +1131,49 @@ class _VideoViewerState extends State<_VideoViewer> {
           );
         }
 
+        if (snap.hasError ||
+            _controller == null ||
+            !_controller!.value.isInitialized) {
+          final lang = Localizations.localeOf(context).languageCode;
+          return SizedBox(
+            height: 220,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.videocam_off_rounded,
+                    size: 42,
+                    color: AppColors.grey500,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    lang == 'ar'
+                        ? 'تعذر تشغيل هذا الفيديو على جهازك.'
+                        : 'Unable to play this video format on your device.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => setState(_initPlayer),
+                    child: Text(lang == 'ar' ? 'إعادة المحاولة' : 'Retry'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final ratio = _controller!.value.aspectRatio > 0
+            ? _controller!.value.aspectRatio
+            : 16 / 9;
+
         return AspectRatio(
-          aspectRatio: _controller!.value.aspectRatio,
+          aspectRatio: ratio,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -1206,7 +1393,11 @@ class _AttachmentAction extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded),
+              Icon(
+                Directionality.of(context) == TextDirection.rtl
+                    ? Icons.chevron_left_rounded
+                    : Icons.chevron_right_rounded,
+              ),
             ],
           ),
         ),
@@ -1443,6 +1634,51 @@ class ChatDateDivider extends StatelessWidget {
   }
 }
 
+/// Detects the natural paragraph [TextDirection] using the Unicode
+/// First-Strong character rule (matching WhatsApp / Telegram / HTML dir="auto").
+/// Skips emojis, whitespace, digits, and punctuation so they never flip the line.
+TextDirection detectTextDirection(
+  String text, {
+  required TextDirection fallback,
+}) {
+  for (final rune in text.runes) {
+    // Arabic, Hebrew, Syriac, Thaana, and Arabic Presentation Forms
+    if ((rune >= 0x0590 && rune <= 0x08FF) ||
+        (rune >= 0xFB1D && rune <= 0xFDFF) ||
+        (rune >= 0xFE70 && rune <= 0xFEFF)) {
+      return TextDirection.rtl;
+    }
+    // Latin, Greek, Cyrillic
+    if ((rune >= 0x0041 && rune <= 0x005A) ||
+        (rune >= 0x0061 && rune <= 0x007A) ||
+        (rune >= 0x00C0 && rune <= 0x024F) ||
+        (rune >= 0x0370 && rune <= 0x052F)) {
+      return TextDirection.ltr;
+    }
+  }
+  return fallback;
+}
+
+/// Wraps each line of a multi-line message in Unicode BiDi Isolate markers
+/// (RLI/LRI ... PDI) so mixed Arabic/English lines and emojis stay in order.
+String formatBidiParagraphs(
+  String text, {
+  required TextDirection fallback,
+}) {
+  if (!text.contains('\n')) return text;
+  const rli = '\u2067';
+  const lri = '\u2066';
+  const pdi = '\u2069';
+  return text
+      .split('\n')
+      .map((line) {
+        if (line.trim().isEmpty) return line;
+        final dir = detectTextDirection(line, fallback: fallback);
+        return '${dir == TextDirection.rtl ? rli : lri}$line$pdi';
+      })
+      .join('\n');
+}
+
 String formatTime(DateTime time) {
   final hour = time.hour > 12
       ? time.hour - 12
@@ -1450,6 +1686,61 @@ String formatTime(DateTime time) {
   final minute = time.minute.toString().padLeft(2, '0');
   final period = time.hour >= 12 ? 'PM' : 'AM';
   return '$hour:$minute $period';
+}
+
+String formatMessageTime(BuildContext context, DateTime time) {
+  final local = time.toLocal();
+  final lang = Localizations.localeOf(context).languageCode;
+  final hour12 = local.hour > 12
+      ? local.hour - 12
+      : (local.hour == 0 ? 12 : local.hour);
+  final minute = local.minute.toString().padLeft(2, '0');
+  if (lang == 'ar') {
+    final period = local.hour >= 12 ? 'م' : 'ص';
+    return '$hour12:$minute $period';
+  }
+  if (lang == 'he') {
+    return '${local.hour.toString().padLeft(2, '0')}:$minute';
+  }
+  final period = local.hour >= 12 ? 'PM' : 'AM';
+  return '$hour12:$minute $period';
+}
+
+String formatChatListTime(BuildContext context, DateTime? time) {
+  if (time == null) return '';
+  final local = time.toLocal();
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final msgDay = DateTime(local.year, local.month, local.day);
+  final diffDays = today.difference(msgDay).inDays;
+  final lang = Localizations.localeOf(context).languageCode;
+
+  if (diffDays == 0) {
+    final hour12 = local.hour > 12
+        ? local.hour - 12
+        : (local.hour == 0 ? 12 : local.hour);
+    final minute = local.minute.toString().padLeft(2, '0');
+    if (lang == 'ar') {
+      final period = local.hour >= 12 ? 'م' : 'ص';
+      return '$hour12:$minute $period';
+    }
+    if (lang == 'he') {
+      return '${local.hour.toString().padLeft(2, '0')}:$minute';
+    }
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$minute $period';
+  }
+
+  if (diffDays == 1) {
+    if (lang == 'ar') return 'أمس';
+    if (lang == 'he') return 'אתמול';
+    return 'Yesterday';
+  }
+
+  if (local.year == now.year) {
+    return '${local.day}/${local.month}';
+  }
+  return '${local.day}/${local.month}/${local.year}';
 }
 
 class _ActiveReplyComposerPreview extends StatelessWidget {

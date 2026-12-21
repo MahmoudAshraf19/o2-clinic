@@ -1,11 +1,15 @@
+import 'package:o2_clinic/common/widgets/common_empty_state.dart';
+import 'package:o2_clinic/core/theme/app_tokens.dart';
+import 'package:o2_clinic/core/widgets/o2_card.dart';
+import 'package:o2_clinic/core/widgets/o2_page_header.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
 import 'package:flutter/material.dart';
 import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/core/motion/app_transitions.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_fonts.dart';
 import '../../../services/data/models/radiology_category_model.dart';
 import '../controllers/radiology_services_controller.dart';
 import 'radiology_profile_screen.dart';
@@ -36,74 +40,17 @@ class _RadiologyServicesScreenState extends State<RadiologyServicesScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopSection(),
-            Expanded(child: _buildContent()),
-          ],
-        ),
+      appBar: O2PageAppBar(
+        title: l10n.radiologyServices,
+        subtitle: l10n.chooseImagingService,
+        onBack: widget.onBack,
       ),
-    );
-  }
-
-  Widget _buildTopSection() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: widget.onBack ?? () => Navigator.of(context).pop(),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.primary
-                      : AppColors.border,
-                ),
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalizations.of(context)!.radiologyServices,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                    fontFamily: AppFonts.dancingScript,
-                    height: 1,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  AppLocalizations.of(context)!.chooseImagingService,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).textTheme.bodyMedium?.color?.withValues(alpha: 0.75),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      body: SafeArea(
+        child: _buildContent(),
       ),
     );
   }
@@ -123,16 +70,18 @@ class _RadiologyServicesScreenState extends State<RadiologyServicesScreen>
               children: [
                 Text(
                   AppLocalizations.of(context)!.somethingWentWrong,
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: AppColors.textPrimaryOf(context),
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   c.error,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondaryOf(context),
+                      ),
                 ),
                 const SizedBox(height: 14),
                 CommonButton(
@@ -148,8 +97,9 @@ class _RadiologyServicesScreenState extends State<RadiologyServicesScreen>
 
       final services = c.services;
       if (services.isEmpty) {
-        return Center(
-          child: Text(AppLocalizations.of(context)!.noServicesFound),
+        return CommonEmptyState(
+          icon: Icons.medical_services_outlined,
+          title: AppLocalizations.of(context)!.noServicesFound,
         );
       }
 
@@ -170,83 +120,61 @@ class _RadiologyServicesScreenState extends State<RadiologyServicesScreen>
     required RadiologyCategoryModel service,
   }) {
     final bool isExpanded = expandedIndex == index;
+    final accent = AppColors.primaryAccentOf(context);
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isExpanded
-              ? AppColors.primary.withValues(alpha: 0.3)
-              : Theme.of(context).brightness == Brightness.dark
-                  ? AppColors.primary
-                  : AppColors.border,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
+    return O2Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(14),
+      borderRadius: AppRadius.lgAll,
+      borderColor: isExpanded
+          ? accent.withValues(alpha: 0.45)
+          : AppColors.borderOf(context),
+      onTap: () {
+        O2Nav.to(
+          () => RadiologyProfileScreen(service: service),
+          type: O2TransitionType.fadeScale,
+        );
+      },
+      child: Row(
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () {
-              Get.to(
-                () => RadiologyProfileScreen(service: service),
-                transition: Transition.rightToLeftWithFade,
-                duration: const Duration(milliseconds: 300),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  _ServiceImage(
-                    urlOrAsset: service.image,
-                    isHighlighted: isExpanded,
+          _ServiceImage(
+            urlOrAsset: service.image,
+            isHighlighted: isExpanded,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  service.getName(Get.locale?.languageCode ?? 'en'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppLocalizations.of(context)!.availableDaysCount(
+                    service.availabilityDay.length.toString(),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          service.getName(Get.locale?.languageCode ?? 'en'),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Theme.of(context).textTheme.bodyLarge?.color,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          AppLocalizations.of(context)!.availableDaysCount(
-                            service.availabilityDay.length.toString(),
-                          ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(context).textTheme.bodyMedium?.color,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    color: Theme.of(context).textTheme.bodyMedium?.color,
-                    size: 18,
-                  ),
-                ],
-              ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: AppColors.textSecondaryOf(context),
+                        fontWeight: FontWeight.w500,
+                      ),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Directionality.of(context) == TextDirection.rtl
+                ? Icons.chevron_left_rounded
+                : Icons.chevron_right_rounded,
+            color: AppColors.textSecondaryOf(context),
+            size: 22,
           ),
         ],
       ),
@@ -267,31 +195,19 @@ class _ServiceImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.primaryAccentOf(context);
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 350),
       width: 82,
       height: 82,
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.elevatedSurfaceOf(context),
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          if (isHighlighted)
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.15),
-              blurRadius: 15,
-              spreadRadius: 2,
-              offset: const Offset(0, 5),
-            )
-          else
-            BoxShadow(
-              color: AppColors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-        ],
+        boxShadow: AppShadows.soft(context),
         border: Border.all(
           color: isHighlighted
-              ? AppColors.primary.withValues(alpha: 0.4)
+              ? accent.withValues(alpha: 0.4)
               : AppColors.transparent,
           width: 1.5,
         ),
@@ -326,12 +242,13 @@ class _ImageFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.primaryAccentOf(context);
     return Container(
-      color: AppColors.surface,
+      color: AppColors.elevatedSurfaceOf(context),
       alignment: Alignment.center,
       child: Icon(
         icon,
-        color: AppColors.primary.withValues(alpha: 0.65),
+        color: accent.withValues(alpha: 0.65),
         size: 28,
       ),
     );

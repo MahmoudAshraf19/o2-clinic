@@ -6,6 +6,7 @@ import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/motion/app_motion.dart';
 import '../../../../core/routes/app_routes.dart';
 import 'package:o2_clinic/features/booking/utils/booking_helper.dart'; // NEW
 import 'package:o2_clinic/common/models/fs_doctor_model.dart';
@@ -65,7 +66,16 @@ class DoctorCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      CommonAvatar(size: 42 * 2, imageUrl: doctor.image,),
+                      Hero(
+                        tag: O2HeroTags.doctorAvatar(
+                          doctor.id,
+                          scope: 'dept_card',
+                        ),
+                        child: CommonAvatar(
+                          size: 42 * 2,
+                          imageUrl: doctor.image,
+                        ),
+                      ),
                     ],
                   ),
                   if (doctor.theTop)
@@ -138,7 +148,13 @@ class DoctorCard extends StatelessWidget {
                         onPressed: () {
                           Get.toNamed(
                             AppRoutes.doctorProfile,
-                            arguments: doctor,
+                            arguments: {
+                              'doctor': doctor,
+                              'heroTag': O2HeroTags.doctorAvatar(
+                                doctor.id,
+                                scope: 'dept_card',
+                              ),
+                            },
                           );
                         },
                         text: AppLocalizations.of(context)!.fullProfile,

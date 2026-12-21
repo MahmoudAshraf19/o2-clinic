@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../data/models/chat_support_model.dart';
 import '../../presentation/controllers/support_chat_controller.dart';
 import '../../data/services/chat_support_service.dart';
+import '../../presentation/widgets/o2_chat_app_bar.dart';
 import '../../presentation/widgets/support_chat_widgets.dart';
 import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 
@@ -45,51 +46,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        surfaceTintColor: AppColors.transparent,
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            const CircleAvatar(
-              radius: 19,
-              backgroundImage: AssetImage('assets/images/logos/logo.png'),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalizations.of(context)!.o2Clinic,
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-                Obx(() {
-                  final online = controller.isAuthenticated;
-
-                  return Text(
-                    online
-                        ? AppLocalizations.of(context)!.onlineSupport
-                        : AppLocalizations.of(context)!.loginRequired,
-                    style: TextStyle(
-                      color: AppColors.grey600,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ],
-        ),
-        iconTheme: const IconThemeData(color: AppColors.primary),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(62),
+        child: Obx(() {
+          final online = controller.isAuthenticated;
+          return O2ChatAppBar(
+            title: l10n.o2Clinic,
+            subtitle: online ? l10n.onlineSupport : l10n.loginRequired,
+            assetPath: 'assets/images/logos/logo.png',
+            showOnlineIndicator: true,
+            isOnline: online,
+          );
+        }),
       ),
       body: SafeArea(
         bottom: false,
@@ -136,11 +109,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         child: Opacity(
                           opacity: 0.6,
                           child: Stack(
-                            alignment: Alignment.centerRight,
+                            alignment: AlignmentDirectional.centerEnd,
                             children: [
                               ChatMessageBubble(message: message),
-                              const Positioned(
-                                right: 20,
+                              const PositionedDirectional(
+                                end: 20,
                                 bottom: 20,
                                 child: SizedBox(
                                   width: 14,

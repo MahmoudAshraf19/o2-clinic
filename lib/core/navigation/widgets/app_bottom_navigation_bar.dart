@@ -5,6 +5,7 @@ import 'package:o2_clinic/l10n/app_localizations.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../features/dashboard/presentation/tour/dashboard_tour_targets.dart';
 import '../controllers/navigation_controller.dart';
 import 'navigation_book_button.dart';
 import 'navigation_tab_item.dart';
@@ -17,6 +18,7 @@ class AppBottomNavigationBar extends StatelessWidget {
     final NavigationController controller = Get.find<NavigationController>();
     final isDark = AppColors.isDark(context);
     final l10n = AppLocalizations.of(context)!;
+    final tourKeys = DashboardTourTargets.of(context);
 
     return SafeArea(
       top: false,
@@ -68,7 +70,7 @@ class AppBottomNavigationBar extends StatelessWidget {
                         ),
                         Expanded(
                           child: NavigationTabItem(
-                            imagePath: 'assets/icons/img.png',
+                            icon: Icons.medical_services_rounded,
                             label: l10n.doctors,
                             isActive: index == 1,
                             onTap: () => controller.changeTab(1),
@@ -90,6 +92,7 @@ class AppBottomNavigationBar extends StatelessWidget {
                         ),
                         Expanded(
                           child: NavigationTabItem(
+                            key: tourKeys.profileTabKey,
                             icon: Icons.person_rounded,
                             label: l10n.profile,
                             isActive: index == 4,
@@ -111,6 +114,7 @@ class AppBottomNavigationBar extends StatelessWidget {
               child: Obx(() {
                 final bool isActive = controller.currentIndex.value == 2;
                 return NavigationBookButton(
+                  key: tourKeys.bookButtonKey,
                   isActive: isActive,
                   onTap: () => controller.changeTab(2),
                 );

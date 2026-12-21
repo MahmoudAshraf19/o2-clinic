@@ -95,6 +95,12 @@ class DashboardController extends GetxController {
             'radiology_available',
             'radiology'
           ]);
+        case 'cosmetic':
+          return _getBool(settings, [
+            'cosmetic_available',
+            'cosmetics_available',
+            'cosmetic',
+          ]);
         case 'lab':
           return _getBool(settings, ['lab_available', 'lab']);
         case 'medical_device':
@@ -188,6 +194,31 @@ class DashboardController extends GetxController {
 
       if (normalizedId == normalizedTarget || normalizedEn == normalizedTarget) {
         return service.getLocalizedName(langCode);
+      }
+    }
+
+    // Fuzzy token fallback (handles minor spelling drift like thoracic_sugery_endoscopy)
+    final targetTokens = specialtyId
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.length >= 3)
+        .toSet();
+    if (targetTokens.isNotEmpty) {
+      for (final service in specializedServices) {
+        final cTokens = '${service.id} ${service.nameEn}'
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+            .trim()
+            .split(RegExp(r'\s+'))
+            .where((t) => t.length >= 3)
+            .toSet();
+        if (targetTokens.any((t) =>
+            cTokens.contains(t) ||
+            cTokens.any((c) => c.startsWith(t) || t.startsWith(c)))) {
+          return service.getLocalizedName(langCode);
+        }
       }
     }
 

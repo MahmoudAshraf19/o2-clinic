@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/core/errors/error_ui.dart';
 import 'package:o2_clinic/common/widgets/common_dialogs.dart';
 import 'package:o2_clinic/common/widgets/common_avatar.dart';
 import '../../../../common/widgets/common_button.dart';
@@ -9,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../chat_doctors/data/models/doctor_chat_model.dart';
 import '../../../chat_doctors/presentation/screens/doctor_active_chat_screen.dart';
+import 'package:o2_clinic/features/booking/data/services/booking_backend_client.dart';
 import '../../../../core/services/notification_service.dart';
 import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
 
@@ -28,10 +30,12 @@ class _DoctorBookingDetailsScreenState
   String? _patientImageUrl;
   String _patientGender = '';
   String _patientAge = '';
+  String _meetingLink = '';
 
   @override
   void initState() {
     super.initState();
+    _meetingLink = (widget.bookingData['meetingLink'] as String? ?? '').trim();
     _fetchPatientData();
   }
 
@@ -245,6 +249,14 @@ class _DoctorBookingDetailsScreenState
                           valueColor: _getStatusColor(currentStatus),
                         ),
                       ]),
+                      if (isOnline) ...[
+                        const SizedBox(height: 16),
+                        _buildOnlineMeetingCard(
+                          bookingId: bookingId,
+                          currentStatus: currentStatus,
+                          isAr: isAr,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -252,8 +264,11 @@ class _DoctorBookingDetailsScreenState
             ),
           ),
 
-          // Bottom Action Bar
-          if (currentStatus == 'pending')
+          // Bottom Action Bar — Complete Doctor Lifecycle
+          if (currentStatus == 'pending' ||
+              currentStatus == 'upcoming' ||
+              currentStatus == 'confirmed' ||
+              currentStatus == 'in_progress')
             Positioned(
               bottom: 0,
               left: 0,
@@ -264,36 +279,73 @@ class _DoctorBookingDetailsScreenState
                   vertical: 20,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.white,
+                  color: AppColors.surfaceOf(context),
                   border: Border(
                     top: BorderSide(
-                      color: AppColors.grey.withValues(alpha: 0.1),
+                      color: AppColors.borderOf(context),
                     ),
                   ),
                 ),
                 child: SafeArea(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _CustomButton(
-                          title: isAr ? 'رفض' : 'Reject',
-                          textColor: AppColors.red700,
-                          bgColor: AppColors.red.withValues(alpha: 0.1),
-                          onTap: () => _handleStatusChange('cancelled', isAr),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: _CustomButton(
-                          title: isAr ? 'تأكيد الحجز' : 'Accept Booking',
-                          textColor: AppColors.white,
-                          bgColor: AppColors.primary,
-                          onTap: () => _handleStatusChange('upcoming', isAr),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: currentStatus == 'pending'
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: _CustomButton(
+                                title: isAr ? 'رفض' : 'Reject',
+                                textColor: AppColors.red700,
+                                bgColor: AppColors.red.withValues(alpha: 0.1),
+                                onTap: () =>
+                                    _handleStatusChange('rejected', isAr),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 2,
+                              child: _CustomButton(
+                                title: isAr ? 'تأكيد الحجز' : 'Accept Booking',
+                                textColor: AppColors.white,
+                                bgColor: AppColors.primary,
+                                onTap: () =>
+                                    _handleStatusChange('upcoming', isAr),
+                              ),
+                            ),
+                          ],
+                        )
+                      : (currentStatus == 'upcoming' ||
+                              currentStatus == 'confirmed')
+                          ? Row(
+                              children: [
+                                Expanded(
+                                  child: _CustomButton(
+                                    title: isAr ? 'لم يحضر' : 'No Show',
+                                    textColor: AppColors.red700,
+                                    bgColor:
+                                        AppColors.red.withValues(alpha: 0.1),
+                                    onTap: () =>
+                                        _handleStatusChange('no_show', isAr),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 2,
+                                  child: _CustomButton(
+                                    title: isAr ? 'بدء الكشف' : 'Start Visit',
+                                    textColor: AppColors.white,
+                                    bgColor: AppColors.primary,
+                                    onTap: () => _handleStatusChange(
+                                        'in_progress', isAr),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : _CustomButton(
+                              title: isAr ? 'إنهاء الكشف' : 'Complete Visit',
+                              textColor: AppColors.white,
+                              bgColor: AppColors.green,
+                              onTap: () =>
+                                  _handleStatusChange('completed', isAr),
+                            ),
                 ),
               ),
             ),
@@ -459,6 +511,146 @@ class _DoctorBookingDetailsScreenState
     );
   }
 
+  Widget _buildOnlineMeetingCard({
+    required String bookingId,
+    required String currentStatus,
+    required bool isAr,
+  }) {
+    final hasLink = _meetingLink.startsWith('https://');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.videocam_rounded, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isAr ? 'رابط الاستشارة الأونلاين' : 'Online Meeting Link',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    _promptEditMeetingLink(bookingId, currentStatus, isAr),
+                icon: Icon(
+                  hasLink ? Icons.edit_rounded : Icons.add_link_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  hasLink
+                      ? (isAr ? 'تعديل' : 'Edit')
+                      : (isAr ? 'إضافة رابط' : 'Add Link'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hasLink
+                ? _meetingLink
+                : (isAr
+                      ? 'لم يتم إضافة رابط اجتماع (Zoom / Google Meet) بعد.'
+                      : 'No meeting link (Zoom / Google Meet) added yet.'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              color: hasLink ? AppColors.primary : AppColors.grey,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _promptEditMeetingLink(
+    String bookingId,
+    String currentStatus,
+    bool isAr,
+  ) async {
+    final ctrl = TextEditingController(text: _meetingLink);
+    final savedUrl = await Get.dialog<String>(
+      AlertDialog(
+        title: Text(
+          isAr ? 'رابط الاستشارة الأونلاين' : 'Online Consultation Link',
+        ),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            hintText: 'https://zoom.us/j/... or https://meet.google.com/...',
+            labelText: isAr ? 'رابط الاجتماع (HTTPS)' : 'Meeting URL (HTTPS)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final raw = ctrl.text.trim();
+              final uri = Uri.tryParse(raw);
+              if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+                CommonSnackbar.showError(
+                  title: isAr ? 'رابط غير صالح' : 'Invalid Link',
+                  message: isAr
+                      ? 'يجب أن يبدأ الرابط بـ https://'
+                      : 'Meeting URL must start with https://',
+                );
+                return;
+              }
+              Get.back(result: raw);
+            },
+            child: Text(isAr ? 'حفظ وإرسال' : 'Save & Notify'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+
+    if (savedUrl == null || savedUrl.isEmpty) return;
+
+    setState(() => _isLoading = true);
+    try {
+      final resp = await BookingBackendClient.instance.transitionBookingStatus(
+        bookingId: bookingId,
+        status: currentStatus == 'pending' ? 'confirmed' : currentStatus,
+        meetingLink: savedUrl,
+      );
+      if (resp.success) {
+        if (mounted) {
+          setState(() => _meetingLink = savedUrl);
+        }
+        CommonSnackbar.showSuccess(
+          title: isAr ? 'تم الحفظ' : 'Saved',
+          message: isAr
+              ? 'تم حفظ رابط الاجتماع وإشعار المريض.'
+              : 'Meeting link saved and patient notified.',
+        );
+      } else {
+        CommonSnackbar.showError(
+          title: isAr ? 'خطأ' : 'Error',
+          message: resp.message,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   void _startConsultation(
     String patientId,
     String patientName,
@@ -514,45 +706,24 @@ class _DoctorBookingDetailsScreenState
 
     try {
       final bookingId = widget.bookingData['id'] as String;
-      final userId =
-          (widget.bookingData['user'] as Map<String, dynamic>)['userId']
-              as String;
 
-      await FirebaseFirestore.instance
-          .collection('bookings')
-          .doc(bookingId)
-          .update({
-            'status.current': newStatus,
-            'status.label': newStatus == 'upcoming' ? 'Confirmed' : 'Cancelled',
-            'timeline.${newStatus == 'upcoming' ? 'confirmedAt' : 'cancelledAt'}':
-                FieldValue.serverTimestamp(),
-          });
+      final resp = await BookingBackendClient.instance.transitionBookingStatus(
+        bookingId: bookingId,
+        status: newStatus,
+      );
 
-      final notifTitle = {'ar': 'تحديث حالة الحجز', 'en': 'Booking Update'};
+      if (!resp.success) {
+        CommonSnackbar.showError(
+          title: isAr ? 'خطأ' : 'Error',
+          message: resp.message,
+        );
+        return;
+      }
 
-      final notifBody = {
-        'ar': newStatus == 'upcoming'
-            ? 'تم تأكيد حجزك من قبل الطبيب.'
-            : 'نعتذر، تم إلغاء حجزك من قبل الطبيب.',
-        'en': newStatus == 'upcoming'
-            ? 'Your booking has been confirmed by the doctor.'
-            : 'We apologize, your booking was cancelled by the doctor.',
-      };
-
-      await FirebaseFirestore.instance.collection('notifications').add({
-        'userId': userId,
-        'title': notifTitle,
-        'body': notifBody,
-        'createdAt': FieldValue.serverTimestamp(),
-        'type': 'booking',
-        'status': {'read': false},
-        'priority': 'normal',
-        'data': {'bookingId': bookingId},
-      });
-
-      // Schedule Doctor Reminder for Online Consultations
+      // Schedule Doctor Reminder for Online Consultations (fixed status check)
       final type = widget.bookingData['type'] as String? ?? 'clinical';
-      if (newStatus == 'confirmed' && type == 'online') {
+      if ((newStatus == 'upcoming' || newStatus == 'confirmed') &&
+          type == 'online') {
         final scheduleMap =
             widget.bookingData['schedule'] as Map<String, dynamic>? ?? {};
         final ts = scheduleMap['timestamp'] as Timestamp?;
@@ -569,7 +740,11 @@ class _DoctorBookingDetailsScreenState
 
       Get.back(); // Go back to list
     } catch (e) {
-      CommonSnackbar.showError(title: 'Error', message: e.toString());
+      ErrorPresenter.showSnackbar(
+        e,
+        feature: 'doctor_dashboard',
+        operation: 'update_booking_status',
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

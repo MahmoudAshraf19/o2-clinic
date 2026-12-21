@@ -1,0 +1,86 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'super_admin' ||
+        request.auth.token.role == 'admin'
+      );
+    }
+
+    function isAllowedImage() {
+      return request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    function isAllowedChatMedia() {
+      return request.resource.size <= 25 * 1024 * 1024 && (
+        request.resource.contentType.matches('image/.*') ||
+        request.resource.contentType.matches('audio/.*') ||
+        request.resource.contentType.matches('video/.*') ||
+        request.resource.contentType == 'application/pdf'
+      );
+    }
+
+    // Public clinic catalog assets
+    match /items/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /banners/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /doctors_profiles/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn() && isAllowedImage();
+    }
+
+    // User avatars (owner-scoped)
+    match /users/{uid}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == uid && isAllowedImage();
+    }
+
+    // Chat attachments (authenticated participants only, size & MIME enforced)
+    match /chat_doctors/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedChatMedia();
+    }
+
+    match /support_chats/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedChatMedia();
+    }
+
+    match /radiology_chats/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedChatMedia();
+    }
+
+    match /radiology_price_inquiries/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedChatMedia();
+    }
+
+    match /reports/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedImage();
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -7,6 +7,7 @@ import 'booking_helper.dart';
 import 'doctor_avatar.dart';
 
 /// Hero card highlighting the user's next upcoming appointment.
+/// Same gradient language as the booking confirmation ticket.
 class NextAppointmentCard extends StatelessWidget {
   final BookingModel booking;
   final VoidCallback onViewDetails;
@@ -20,180 +21,159 @@ class NextAppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-
     final date = booking.schedule.timestamp?.toDate();
-    final countdown =
-        BookingHelper.relativeDay(context, date) ?? l10n.soon;
+    final countdown = BookingHelper.relativeDay(context, date) ?? l10n.soon;
+    final isOnline = booking.type.toLowerCase() == 'online';
 
     return Container(
       width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark 
-            ? AppColors.colorFF1E293B 
-            : AppColors.primary,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Stack(
-          children: [
-            if (Theme.of(context).brightness != Brightness.dark) ...[
-              PositionedDirectional(
-                end: -30,
-                top: -30,
-                child: _circle(150, 0.05),
-              ),
-              PositionedDirectional(
-                start: -20,
-                bottom: -20,
-                child: _circle(100, 0.05),
-              ),
-            ],
-            Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.yourNextAppointment,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.3,
-                      color: Theme.of(context).brightness == Brightness.dark 
-                          ? AppColors.white.withValues(alpha: 0.8) 
-                          : AppColors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      DoctorAvatar(
-                        imageUrl: booking.doctor?.image,
-                        fallbackIcon: BookingHelper.typeIcon(booking.type),
-                        isHero: true,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              BookingHelper.title(context, booking),
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.white,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              BookingHelper.subtitle(context, booking),
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppColors.white.withValues(alpha: 0.85),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppColors.white.withValues(alpha: 0.1),
-                          ),
-                        ),
-                        child: Text(
-                          countdown,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.black.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.access_time_filled_rounded,
-                          size: 20,
-                          color: AppColors.white,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            BookingHelper.whenText(context, booking),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ActionButton(
-                          text: l10n.viewDetails,
-                          icon: Icons.visibility_rounded,
-                          filled: true,
-                          onTap: onViewDetails,
-                        ),
-                      ),
-                      if (booking.type.toLowerCase() == 'online') ...[
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ActionButton(
-                            text: l10n.onlineConsultation,
-                            icon: Icons.videocam_rounded,
-                            filled: false,
-                            // TODO: route to the video-consultation screen
-                            // once its route/arguments are available.
-                            onTap: onViewDetails,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primary,
+            AppColors.primary.withValues(alpha: 0.78),
           ],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.16),
+            blurRadius: 26,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.yourNextAppointment,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white.withValues(alpha: 0.8),
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  countdown,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              DoctorAvatar(
+                imageUrl: booking.doctor?.image,
+                fallbackIcon: BookingHelper.typeIcon(booking.type),
+                isHero: true,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      BookingHelper.title(context, booking),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      BookingHelper.subtitle(context, booking),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.access_time_filled_rounded,
+                  size: 19,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    BookingHelper.whenText(context, booking),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ActionButton(
+                  text: l10n.viewDetails,
+                  icon: Icons.visibility_rounded,
+                  filled: true,
+                  onTap: onViewDetails,
+                ),
+              ),
+              if (isOnline && booking.hasValidMeetingLink) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ActionButton(
+                    text: l10n.onlineConsultation,
+                    icon: Icons.videocam_rounded,
+                    filled: false,
+                    onTap: () => BookingHelper.launchMeetingLink(
+                      context,
+                      booking.meetingLink,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
-
-  Widget _circle(double size, double alpha) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: AppColors.white.withValues(alpha: alpha),
-      shape: BoxShape.circle,
-    ),
-  );
 }

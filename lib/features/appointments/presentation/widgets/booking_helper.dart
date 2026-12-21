@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:o2_clinic/common/widgets/common_snackbar.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../booking/data/models/fs_booking_model.dart';
+import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 
 /// Pure presentation helpers shared by the card, hero card and details sheet.
 class BookingHelper {
@@ -42,8 +46,28 @@ class BookingHelper {
   }
 
   static String subtitle(BuildContext context, BookingModel booking) {
-    final specialty = booking.doctor?.specialty.trim() ?? '';
-    if (specialty.isNotEmpty) return specialty;
+    final rawSpecialty = booking.doctor?.specialty.trim() ?? '';
+    if (rawSpecialty.isNotEmpty) {
+      final lang = Localizations.localeOf(context).languageCode;
+      if (Get.isRegistered<DashboardController>()) {
+        final ctrl = Get.find<DashboardController>();
+        // Touch observable length so callers wrapped in Obx rebuild once specialties load
+        final _ = ctrl.specializedServices.length;
+        final localized = ctrl.getLocalizedSpecialty(rawSpecialty, lang);
+        if (localized.isNotEmpty && localized != rawSpecialty) {
+          return localized;
+        }
+      }
+      // Fallback: humanize snake_case ID if catalog hasn't matched
+      if (rawSpecialty.contains('_')) {
+        return rawSpecialty
+            .split('_')
+            .where((w) => w.isNotEmpty)
+            .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+            .join(' ');
+      }
+      return rawSpecialty;
+    }
     final clinic = booking.location.clinic.trim();
     if (clinic.isNotEmpty) return clinic;
     return typeFriendly(context, booking.type);
@@ -141,5 +165,77 @@ class BookingHelper {
       parts.add('${l10n.roomWord} $room');
     }
     return parts.join(' - ');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Online Consultation External Meeting Link Helpers
+  // ---------------------------------------------------------------------------
+
+  static bool isValidMeetingUrl(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return false;
+    final uri = Uri.tryParse(trimmed);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+  }
+
+  static String meetingProviderLabel(BuildContext context, String? provider) {
+    final lang = Localizations.localeOf(context).languageCode;
+    switch (provider?.toLowerCase()) {
+      case 'zoom':
+        return 'Zoom';
+      case 'google_meet':
+        return 'Google Meet';
+      default:
+        return lang == 'ar'
+            ? 'رابط الاجتماع'
+            : (lang == 'he' ? 'קישור לפגישה' : 'Meeting Link');
+    }
+  }
+
+  static Future<void> launchMeetingLink(
+    BuildContext context,
+    String? rawUrl,
+  ) async {
+    final lang = Localizations.localeOf(context).languageCode;
+    final errTitle = lang == 'ar' ? 'تنبيه' : (lang == 'he' ? 'הודעה' : 'Notice');
+
+    if (!isValidMeetingUrl(rawUrl)) {
+      CommonSnackbar.showError(
+        title: errTitle,
+        message: lang == 'ar'
+            ? 'رابط الاجتماع غير متوفر أو غير صالح حالياً.'
+            : (lang == 'he'
+                  ? 'הקישור לפגישה אינו זמין או אינו תקין כרגע.'
+                  : 'The consultation meeting link is not available or invalid yet.'),
+      );
+      return;
+    }
+
+    final uri = Uri.parse(rawUrl!.trim());
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        CommonSnackbar.showError(
+          title: errTitle,
+          message: lang == 'ar'
+              ? 'تعذر فتح تطبيق الاجتماع. تأكد من تثبيت التطبيق أو المتصفح.'
+              : (lang == 'he'
+                    ? 'לא ניתן לפתוח את קישור הפגישה במכשיר שלך.'
+                    : 'Could not open the meeting application on this device.'),
+        );
+      }
+    } catch (_) {
+      CommonSnackbar.showError(
+        title: errTitle,
+        message: lang == 'ar'
+            ? 'حدث خطأ أثناء فتح رابط الاجتماع.'
+            : (lang == 'he'
+                  ? 'אירעה שגיאה בפתיחת קישור הפגישה.'
+                  : 'An error occurred while opening the meeting link.'),
+      );
+    }
   }
 }

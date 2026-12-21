@@ -3,7 +3,10 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/common/controllers/global_auth_controller.dart';
+import 'package:o2_clinic/features/booking/data/services/booking_backend_client.dart';
 import 'package:o2_clinic/core/routes/app_routes.dart';
 import 'package:o2_clinic/features/profile/data/models/dashboard_profile_model.dart';
 import 'package:o2_clinic/features/profile/data/services/dashboard_profile_service.dart';
@@ -54,7 +57,10 @@ class DashboardProfileController extends GetxController {
     return FirebaseAuth.instance.currentUser?.uid;
   }
 
-  bool get isGuest => FirebaseAuth.instance.currentUser == null;
+  bool get isGuest {
+    final current = FirebaseAuth.instance.currentUser;
+    return current == null || current.isAnonymous;
+  }
 
   Future<void> loadUser({bool forceRefresh = false}) async {
     final uid = _resolveUid();
@@ -134,7 +140,11 @@ class DashboardProfileController extends GetxController {
     try {
       debugPrint('[PROFILE] Signing out user...');
 
-      await FirebaseAuth.instance.signOut();
+      if (Get.isRegistered<GlobalAuthController>()) {
+        await Get.find<GlobalAuthController>().signOutSafely();
+      } else {
+        await FirebaseAuth.instance.signOut();
+      }
       service.clearCache();
       user.value = null;
       errorMessage.value = '';
@@ -154,33 +164,45 @@ class DashboardProfileController extends GetxController {
 
     try {
       isLoading.value = true;
-      final now = DateTime.now();
-      final dateStr = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+      final resp = await BookingBackendClient.instance.deleteMyAccount();
+      final lang = Get.locale?.languageCode ?? 'en';
 
-      await service.updateProfile(
-        uid: uid,
-        data: {
-          'isDeleted': true,
-          'status': 'deleted',
-          'deletedAt': now.toIso8601String(),
-          'deletedDateFormatted': dateStr,
-        },
-      );
+      if (!resp.success) {
+        final msg = resp.code == 'RECENT_AUTH_REQUIRED'
+            ? (lang == 'ar'
+                ? 'يرجى تسجيل الخروج وإعادة تسجيل الدخول قبل حذف الحساب لأسباب أمنية.'
+                : lang == 'he'
+                    ? 'יש להתחבר מחדש לפני מחיקת החשבון מטעמי אבטחה.'
+                    : 'Please sign in again before deleting your account for security.')
+            : resp.message;
+        CommonSnackbar.showError(
+          title: lang == 'ar' ? 'خطأ' : (lang == 'he' ? 'שגיאה' : 'Error'),
+          message: msg,
+        );
+        return;
+      }
 
-      await FirebaseAuth.instance.signOut();
+      if (Get.isRegistered<GlobalAuthController>()) {
+        await Get.find<GlobalAuthController>().signOutSafely();
+      } else {
+        await FirebaseAuth.instance.signOut();
+      }
       service.clearCache();
       user.value = null;
       errorMessage.value = '';
 
-      final isAr = Get.locale?.languageCode == 'ar';
       CommonSnackbar.showSuccess(
-        title: isAr ? 'تم بنجاح' : 'Success',
-        message: isAr ? 'تم حذف حسابك بنجاح.' : 'Your account has been deleted successfully.',
+        title: lang == 'ar' ? 'تم بنجاح' : (lang == 'he' ? 'הצלחה' : 'Success'),
+        message: lang == 'ar'
+            ? 'تم حذف حسابك وبياناتك بنجاح.'
+            : lang == 'he'
+                ? 'חשבונך והנתונים שלך נמחקו בהצלחה.'
+                : 'Your account and personal data have been permanently deleted.',
       );
 
       Get.offAllNamed(AppRoutes.login);
     } catch (e) {
-      debugPrint('[PROFILE ERROR] Delete account failed -> $e');
+      if (kDebugMode) debugPrint('[PROFILE ERROR] Delete account failed -> $e');
       final isAr = Get.locale?.languageCode == 'ar';
       CommonSnackbar.showError(
         title: isAr ? 'خطأ' : 'Error',

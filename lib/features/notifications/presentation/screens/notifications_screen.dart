@@ -1,71 +1,60 @@
-import 'package:o2_clinic/l10n/app_localizations.dart';
-import 'package:flutter/material.dart';
-import 'package:o2_clinic/common/widgets/common_snackbar.dart';
-import '../../../../common/widgets/common_button.dart';
-import 'package:get/get.dart';
-import 'package:google_fonts/google_fonts.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../../presentation/controllers/notifications_controller.dart';
-import '../../data/models/notification_model.dart';
-import '../../presentation/utils/notification_time_helper.dart';
-import '../../../appointments/presentation/screens/my_appointments_screen.dart';
-import '../../../doctor_dashboard/presentation/screens/doctor_reviews_screen.dart';
-import '../../../doctor_dashboard/presentation/controllers/doctor_navigation_controller.dart';
-import '../../../doctor_dashboard/presentation/controllers/doctor_appointments_controller.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
+import 'package:o2_clinic/core/services/offline/offline_manager.dart';
+import 'package:o2_clinic/core/widgets/offline/o2_offline_screen.dart';
+import 'package:o2_clinic/common/widgets/common_button.dart';
+import 'package:o2_clinic/common/widgets/common_empty_state.dart';
+import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
+import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/l10n/app_localizations.dart';
+
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/services/notification_router.dart';
 import '../../../../core/theme/app_colors.dart';
-import 'package:o2_clinic/common/widgets/common_loading_indicator.dart';
+import '../../../../core/widgets/o2_page_header.dart';
+import '../../../appointments/presentation/screens/my_appointments_screen.dart';
+import '../../../doctor_dashboard/presentation/controllers/doctor_appointments_controller.dart';
+import '../../../doctor_dashboard/presentation/controllers/doctor_navigation_controller.dart';
+import '../../../doctor_dashboard/presentation/screens/doctor_reviews_screen.dart';
+import '../../data/models/notification_model.dart';
+import '../../presentation/controllers/notifications_controller.dart';
+import '../../presentation/utils/notification_time_helper.dart';
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final colors = _O2Colors(context);
-    final textTheme = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context)!;
+    final accent = AppColors.primaryAccentOf(context);
     final NotificationsController controller =
         Get.isRegistered<NotificationsController>()
-        ? Get.find<NotificationsController>()
-        : Get.put(NotificationsController(), permanent: true);
+            ? Get.find<NotificationsController>()
+            : Get.put(NotificationsController(), permanent: true);
 
     return Scaffold(
-      backgroundColor: colors.surface,
-      appBar: AppBar(
-        backgroundColor: colors.surface,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: colors.onSurface),
-          onPressed: () => Get.back(),
-        ),
-        title: Text(
-          AppLocalizations.of(context)!.notifications,
-          style: textTheme.headlineMedium?.copyWith(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: colors.onSurface,
-            letterSpacing: -0.4,
-          ),
-        ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: O2PageAppBar(
+        title: l10n.notifications,
         actions: [
           Obx(() {
             if (controller.unreadCount > 0) {
               return CommonButton(
                 onPressed: () => controller.markAllAsRead(),
-                text: AppLocalizations.of(context)!.markAllAsRead,
+                text: l10n.markAllAsRead,
                 type: CommonButtonType.text,
-                foregroundColor: colors.primary,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                textStyle: GoogleFonts.manrope(
+                foregroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  color: colors.primary,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
                 ),
               );
             }
-            return const SizedBox();
+            return const SizedBox.shrink();
           }),
         ],
       ),
@@ -74,52 +63,50 @@ class NotificationsScreen extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 768),
             child: Obx(() {
+              if (controller.isLoading.value &&
+                  controller.notifications.isEmpty) {
+                return const Center(child: CommonLoadingIndicator());
+              }
+
               if (controller.notifications.isEmpty) {
-                return Center(
-                  child: Text(
-                    AppLocalizations.of(context)!.noNotificationsYet,
-                    style: GoogleFonts.manrope(
-                      fontSize: 16,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+                final isOffline =
+                    Get.isRegistered<OfflineManager>() &&
+                    OfflineManager.instance.isOffline;
+                if (isOffline || controller.errorMessage.value.isNotEmpty) {
+                  return O2OfflineScreen(
+                    embedded: true,
+                    onRetry: () async => controller.retry(),
+                  );
+                }
+                return CommonEmptyState(
+                  icon: Icons.notifications_none_rounded,
+                  title: l10n.noNotificationsYet,
+                  subtitle: l10n.noNotificationsSubtitle,
                 );
               }
 
-              final newNotes = controller.newNotifications;
-              final todayNotes = controller.todayNotifications;
-              final yesterdayNotes = controller.yesterdayNotifications;
-              final earlierNotes = controller.earlierNotifications;
+              final groups = <(String, List<NotificationModel>)>[
+                (l10n.notifSectionNew, controller.newNotifications.toList()),
+                (l10n.notifSectionToday, controller.todayNotifications.toList()),
+                (
+                  l10n.notifSectionYesterday,
+                  controller.yesterdayNotifications.toList()
+                ),
+                (
+                  l10n.notifSectionEarlier,
+                  controller.earlierNotifications.toList()
+                ),
+              ];
 
               return ListView(
-                padding: const EdgeInsets.only(bottom: 20),
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
                 children: [
-                  if (newNotes.isNotEmpty) ...[
-                    _SectionTitle(
-                      title: AppLocalizations.of(context)!.notifSectionNew,
-                    ),
-                    ...newNotes.map((n) => _buildTile(n, context)),
-                  ],
-                  if (todayNotes.isNotEmpty) ...[
-                    _SectionTitle(
-                      title: AppLocalizations.of(context)!.notifSectionToday,
-                    ),
-                    ...todayNotes.map((n) => _buildTile(n, context)),
-                  ],
-                  if (yesterdayNotes.isNotEmpty) ...[
-                    _SectionTitle(
-                      title: AppLocalizations.of(
-                        context,
-                      )!.notifSectionYesterday,
-                    ),
-                    ...yesterdayNotes.map((n) => _buildTile(n, context)),
-                  ],
-                  if (earlierNotes.isNotEmpty) ...[
-                    _SectionTitle(
-                      title: AppLocalizations.of(context)!.notifSectionEarlier,
-                    ),
-                    ...earlierNotes.map((n) => _buildTile(n, context)),
-                  ],
+                  for (final g in groups)
+                    if (g.$2.isNotEmpty) ...[
+                      _SectionTitle(title: g.$1),
+                      for (final n in g.$2) _buildTile(n, context),
+                    ],
                 ],
               );
             }),
@@ -130,62 +117,19 @@ class NotificationsScreen extends StatelessWidget {
   }
 
   Widget _buildTile(NotificationModel n, BuildContext context) {
-    final colors = _O2Colors(context);
-    IconData icon;
-    Color iconBg = colors.surfaceContainerHigh;
-    Color iconFg = colors.onSurface;
+    final accent = AppColors.primaryAccentOf(context);
+    final l10n = AppLocalizations.of(context)!;
+    final style = _typeStyle(n.type, context);
 
-    switch (n.type) {
-      case 'booking':
-      case 'booking_confirmation':
-        icon = Icons.event_available;
-        iconBg = colors.primaryContainer;
-        iconFg = colors.onPrimaryContainer;
-        break;
-      case 'message':
-        icon = Icons.message_rounded;
-        iconBg = colors.tertiaryContainer;
-        iconFg = colors.onTertiaryContainer;
-        break;
-      case 'payment':
-        icon = Icons.receipt_long_rounded;
-        iconBg = colors.secondaryContainer;
-        iconFg = colors.onSecondaryContainer;
-        break;
-      case 'reminder':
-        icon = Icons.schedule;
-        iconBg = colors.errorContainer;
-        iconFg = colors.onErrorContainer;
-        break;
-      default:
-        icon = Icons.notifications;
-    }
-
-    final String langCode = Get.locale?.languageCode ?? 'en';
-    final title = n.getTitle(langCode);
-    final body = n.getBody(langCode);
+    final langCode = Get.locale?.languageCode ?? 'en';
 
     return _NotificationTile(
-      icon: icon,
-      iconBg: iconBg,
-      iconFg: iconFg,
+      icon: style.$1,
+      tone: style.$2,
       unread: !n.isRead,
-      bgColor: !n.isRead
-          ? colors.surfaceContainerLow
-          : colors.surfaceContainerLowest,
-      message: TextSpan(
-        style: const TextStyle(height: 1.25),
-        children: [
-          _bold('$title\n'),
-          TextSpan(text: body),
-        ],
-      ),
-      time: NotificationTimeHelper.getFullDateTime(
-        n.createdAt,
-        context: context,
-      ),
-      timeColor: !n.isRead ? colors.primary : colors.onSurfaceVariant,
-      bodyOpacity: !n.isRead ? 1.0 : 0.8,
+      title: n.getTitle(langCode),
+      body: n.getBody(langCode),
+      time: NotificationTimeHelper.getFullDateTime(n.createdAt, context: context),
       onTap: () async {
         if (!n.isRead) {
           Get.find<NotificationsController>().markAsRead(n.id);
@@ -207,11 +151,9 @@ class NotificationsScreen extends StatelessWidget {
             n.data['bookingId'] != null &&
             n.data['bookingId'].toString().isNotEmpty) {
           Get.dialog(
-            const Center(
-              child: CommonLoadingIndicator(color: AppColors.brandBlue),
-            ),
+            Center(child: CommonLoadingIndicator(color: accent)),
             barrierDismissible: false,
-            barrierColor: AppColors.black12,
+            barrierColor: AppColors.overlayLight,
           );
 
           try {
@@ -238,8 +180,7 @@ class NotificationsScreen extends StatelessWidget {
                     final dateStr = bookingData['schedule']['date'] as String?;
                     if (dateStr != null && dateStr.isNotEmpty) {
                       try {
-                        final parsedDate = DateTime.parse(dateStr);
-                        apptsCtrl.setSelectedTargetDate(parsedDate);
+                        apptsCtrl.setSelectedTargetDate(DateTime.parse(dateStr));
                       } catch (e) {
                         debugPrint('Could not parse booking date: $e');
                       }
@@ -253,43 +194,68 @@ class NotificationsScreen extends StatelessWidget {
                 );
               }
             } else {
-              CommonSnackbar.showError(title: 'Error', message: 'Booking not found');
+              CommonSnackbar.showError(
+                title: l10n.errorTitle,
+                message: l10n.bookingNotFound,
+              );
             }
           } catch (e) {
             Get.back(); // close loading
-            CommonSnackbar.showError(title: 'Error', message: 'Could not load booking details');
+            CommonSnackbar.showError(
+              title: l10n.errorTitle,
+              message: l10n.couldNotLoadBookingDetails,
+            );
           }
         }
       },
     );
   }
+}
 
-  TextSpan _bold(String text) {
-    return TextSpan(
-      text: text,
-      style: const TextStyle(fontWeight: FontWeight.w700),
-    );
+(IconData, Color) _typeStyle(String type, BuildContext context) {
+  switch (type) {
+    case 'booking':
+    case 'booking_confirmation':
+      return (Icons.event_available_rounded, AppColors.primaryAccentOf(context));
+    case 'message':
+      return (Icons.chat_bubble_rounded, AppColors.vibrantCyan);
+    case 'payment':
+      return (Icons.receipt_long_rounded, AppColors.success);
+    case 'reminder':
+      return (Icons.schedule_rounded, AppColors.error);
+    case 'review':
+      return (Icons.star_rounded, AppColors.amber);
+    default:
+      return (
+        Icons.notifications_rounded,
+        AppColors.textSecondaryOf(context),
+      );
   }
 }
 
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({required this.title});
-
   final String title;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: Text(
-        title,
-        style: GoogleFonts.manrope(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: Theme.of(context).brightness == Brightness.dark
-              ? AppColors.white70
-              : AppColors.textSecondary,
-        ),
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textSecondaryOf(context),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Divider(height: 1, color: AppColors.borderOf(context)),
+          ),
+        ],
       ),
     );
   }
@@ -298,129 +264,121 @@ class _SectionTitle extends StatelessWidget {
 class _NotificationTile extends StatelessWidget {
   const _NotificationTile({
     required this.icon,
-    required this.iconBg,
-    required this.iconFg,
+    required this.tone,
     required this.unread,
-    required this.bgColor,
-    required this.message,
+    required this.title,
+    required this.body,
     required this.time,
-    this.timeColor = AppColors.brandBlue,
-    this.bodyOpacity = 1,
     required this.onTap,
   });
 
   final IconData icon;
-  final Color iconBg;
-  final Color iconFg;
+  final Color tone;
   final bool unread;
-  final Color bgColor;
-  final TextSpan message;
+  final String title;
+  final String body;
   final String time;
-  final Color timeColor;
-  final double bodyOpacity;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = _O2Colors(context);
+    final accent = AppColors.primaryAccentOf(context);
 
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        color: bgColor,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-              child: Icon(icon, size: 28, color: iconFg),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: unread
+            ? accent.withValues(alpha: 0.06)
+            : AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Ink(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: unread
+                    ? accent.withValues(alpha: 0.28)
+                    : AppColors.borderOf(context),
+              ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Opacity(
-                      opacity: bodyOpacity,
-                      child: Text.rich(
-                        message,
-                        style: GoogleFonts.manrope(
-                          fontSize: 14,
-                          height: 1.25,
-                          fontWeight: FontWeight.w500,
-                          color: colors.onSurface,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, size: 22, color: tone),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.3,
+                          fontWeight: unread ? FontWeight.w800 : FontWeight.w700,
+                          color: AppColors.textPrimaryOf(context),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      time,
-                      style: GoogleFonts.manrope(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: timeColor,
+                      if (body.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          body,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Text(
+                        time,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: unread
+                              ? accent
+                              : AppColors.textSecondaryOf(context),
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                AnimatedOpacity(
+                  opacity: unread ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
-            AnimatedOpacity(
-              opacity: unread ? 1 : 0,
-              duration: const Duration(milliseconds: 150),
-              child: Container(
-                width: 12,
-                height: 12,
-                decoration: const BoxDecoration(
-                  color: AppColors.brandBlue,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
-}
-
-class _O2Colors {
-  final BuildContext context;
-  const _O2Colors(this.context);
-
-  bool get isDark => Theme.of(context).brightness == Brightness.dark;
-
-  Color get surface => isDark
-      ? Theme.of(context).scaffoldBackgroundColor
-      : AppColors.colorFFF6FAF8;
-  Color get surfaceContainerLow => isDark
-      ? Theme.of(context).scaffoldBackgroundColor
-      : AppColors.colorFFF0F4F2;
-  Color get surfaceContainerLowest =>
-      isDark ? Theme.of(context).cardColor : AppColors.pureWhite;
-  Color get surfaceContainerHigh =>
-      isDark ? AppColors.white24 : AppColors.colorFFE5E9E7;
-  Color get primary => isDark ? AppColors.colorFF60A5FA : AppColors.brandBlue;
-  Color get primaryContainer =>
-      isDark ? AppColors.brandBlue.withValues(alpha: 0.5) : AppColors.brandBlue;
-  Color get onPrimaryContainer => AppColors.pureWhite;
-  Color get secondaryContainer => AppColors.softCyan;
-  Color get onSecondaryContainer =>
-      isDark ? AppColors.white : AppColors.brandBlue;
-  Color get tertiaryContainer => isDark
-      ? AppColors.vibrantCyan.withValues(alpha: 0.5)
-      : AppColors.vibrantCyan;
-  Color get onTertiaryContainer => AppColors.pureWhite;
-  Color get errorContainer =>
-      isDark ? AppColors.onErrorContainer : AppColors.colorFFFFDAD6;
-  Color get onErrorContainer =>
-      isDark ? AppColors.colorFFFFDAD6 : AppColors.onErrorContainer;
-  Color get onSurface => isDark ? AppColors.white : AppColors.textPrimary;
-  Color get onSurfaceVariant =>
-      isDark ? AppColors.white70 : AppColors.textSecondary;
 }

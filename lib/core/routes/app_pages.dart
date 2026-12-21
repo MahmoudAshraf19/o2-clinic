@@ -3,16 +3,14 @@ import 'package:get/get.dart';
 
 import '../../core/navigation/bindings/navigation_binding.dart';
 import '../../core/navigation/views/navigation_shell.dart';
+import '../../features/doctors/presentation/screens/all_doctor_profile_page.dart';
 import '../../features/doctors/presentation/screens/all_doctors_screen.dart';
 import '../../features/auth/presentation/bindings/login_binding.dart';
 import '../../features/auth/presentation/bindings/register_binding.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/doctors/presentation/bindings/doctor_profile_binding.dart';
-import '../../features/doctors/presentation/bindings/doctors_binding.dart';
 import 'package:o2_clinic/common/models/fs_doctor_model.dart';
-import '../../features/doctors/presentation/screens/doctor_profile_screen.dart';
-import '../../features/doctors/presentation/screens/doctors_screen.dart';
 import '../../features/onboarding/presentation/bindings/onboarding_binding.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/services/data/models/fs_specialized_service_model.dart';
@@ -25,6 +23,8 @@ import '../../features/auth/presentation/screens/doctor_login_screen.dart';
 import '../../features/doctor_dashboard/presentation/bindings/doctor_navigation_binding.dart';
 import '../../features/doctor_dashboard/presentation/screens/doctor_navigation_shell.dart';
 import '../../features/chat_support/presentation/screens/radiology_chat_screen.dart';
+import '../motion/app_motion.dart';
+import '../motion/app_transitions.dart';
 import 'app_routes.dart';
 import 'package:o2_clinic/common/widgets/common_empty_state.dart';
 
@@ -46,37 +46,49 @@ class AppPages {
       name: AppRoutes.onboarding,
       page: () => const OnboardingScreen(),
       binding: OnboardingBinding(),
+      customTransition: O2FadeThroughTransition(),
+      transitionDuration: AppMotion.normal,
     ),
 
     GetPage(
       name: AppRoutes.login,
       page: () => const LoginScreen(),
       binding: LoginBinding(),
-      transition: Transition.rightToLeft,
-      transitionDuration: const Duration(milliseconds: 300),
+      customTransition: O2FadeThroughTransition(),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.register,
       page: () => const RegisterScreen(),
       binding: RegisterBinding(),
-      transition: Transition.rightToLeft,
-      transitionDuration: const Duration(milliseconds: 300),
+      customTransition: O2SharedAxisTransition(axis: Axis.horizontal),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.mainNavigation,
       page: () => const NavigationShell(),
       binding: NavigationBinding(),
+      customTransition: O2FadeThroughTransition(),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.doctors,
-      page: () => const DoctorsScreen(),
-      binding: DoctorsBinding(),
+      page: () => const AllDoctorsScreen(),
+      customTransition: O2FadeThroughTransition(),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.doctorProfile,
       page: () {
-        // Get the doctor data passed as argument
-        final doctor = Get.arguments as DoctorModel?;
+        final args = Get.arguments;
+        DoctorModel? doctor;
+        String? heroTag;
+        if (args is DoctorModel) {
+          doctor = args;
+        } else if (args is Map) {
+          doctor = args['doctor'] as DoctorModel?;
+          heroTag = args['heroTag'] as String?;
+        }
         if (doctor == null) {
           // Return a placeholder if no doctor data is passed
           return Scaffold(
@@ -84,9 +96,11 @@ class AppPages {
             body: const CommonEmptyState(title: 'Doctor data not found'),
           );
         }
-        return DoctorProfileScreen(doctor: doctor);
+        return DoctorProfilePage(doctor: doctor, heroTag: heroTag);
       },
       binding: DoctorProfileBinding(),
+      customTransition: O2HeroSurfaceTransition(),
+      transitionDuration: AppMotion.hero,
     ),
     GetPage(
       name: AppRoutes.departmentDoctors,
@@ -102,24 +116,28 @@ class AppPages {
         }
         return DepartmentDoctorScreen(department: department);
       },
-      transition: Transition.cupertino,
+      customTransition: O2FadeScaleTransition(),
+      transitionDuration: AppMotion.emphasized,
     ),
     GetPage(
       name: AppRoutes.allDoctors,
       page: () => const AllDoctorsScreen(),
-      transition: Transition.cupertino,
+      customTransition: O2FadeThroughTransition(),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.doctorLogin,
       page: () => const DoctorLoginScreen(),
       binding: DoctorLoginBinding(),
-      transition: Transition.rightToLeft,
-      transitionDuration: const Duration(milliseconds: 300),
+      customTransition: O2SharedAxisTransition(axis: Axis.horizontal),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.doctorNavigation,
       page: () => const DoctorNavigationShell(),
       binding: DoctorNavigationBinding(),
+      customTransition: O2FadeThroughTransition(),
+      transitionDuration: AppMotion.normal,
     ),
     GetPage(
       name: AppRoutes.radiologyChat,
@@ -127,6 +145,8 @@ class AppPages {
         bookingId: Get.arguments?['bookingId'] ?? '',
         serviceName: Get.arguments?['serviceName'] ?? '',
       ),
+      customTransition: O2SharedAxisTransition(axis: Axis.vertical),
+      transitionDuration: AppMotion.emphasized,
     ),
   ];
 }

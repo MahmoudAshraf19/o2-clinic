@@ -568,7 +568,7 @@ class _RatingRow extends StatelessWidget {
               height: 8,
               color: AppColors.white.withValues(alpha: 0.1),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: FractionallySizedBox(
                   widthFactor: category.progress,
                   child: Container(
@@ -587,7 +587,7 @@ class _RatingRow extends StatelessWidget {
           width: 32,
           child: Text(
             category.value,
-            textAlign: TextAlign.right,
+            textAlign: TextAlign.end,
             style: const TextStyle(
               color: AppColors.white,
               fontWeight: FontWeight.w700,

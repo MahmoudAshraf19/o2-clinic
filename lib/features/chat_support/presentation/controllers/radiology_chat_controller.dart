@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/errors/error_ui.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../data/models/chat_support_model.dart';
 import '../../data/services/radiology_chat_service.dart';
@@ -45,6 +46,7 @@ class RadiologyChatController extends GetxController {
   final RxBool isCompressing = false.obs;
   final RxBool isRecording = false.obs;
   final RxInt recordingSeconds = 0.obs;
+  final Rxn<ChatReplyInfo> activeReply = Rxn<ChatReplyInfo>();
 
   final TextEditingController textController = TextEditingController();
   final ScrollController scrollController = ScrollController();
@@ -59,7 +61,8 @@ class RadiologyChatController extends GetxController {
   DateTime? _recordStartedAt;
 
   User? get user => authUser.value;
-  bool get isAuthenticated => authUser.value != null;
+  bool get isAuthenticated =>
+      authUser.value != null && !authUser.value!.isAnonymous;
 
   @override
   void onInit() {
@@ -74,7 +77,7 @@ class RadiologyChatController extends GetxController {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((u) async {
       authUser.value = u;
 
-      if (u == null) {
+      if (u == null || u.isAnonymous) {
         await _messagesSub?.cancel();
         _messagesSub = null;
         messages.clear();
@@ -89,7 +92,7 @@ class RadiologyChatController extends GetxController {
       await _bootstrapForUser(u);
     });
 
-    if (authUser.value != null) {
+    if (isAuthenticated) {
       _bootstrapForUser(authUser.value!);
     } else {
       isLoading.value = false;
@@ -116,11 +119,21 @@ class RadiologyChatController extends GetxController {
     ); // Can't easily get service name here, passing fallback
 
     await _messagesSub?.cancel();
-    _messagesSub = service.watchMessages(bookingId).listen((data) {
-      messages.assignAll(data);
-      isLoading.value = false;
-      _scrollToBottom(false);
-    });
+    _messagesSub = service.watchMessages(bookingId).listen(
+      (data) {
+        messages.assignAll(data);
+        isLoading.value = false;
+        _scrollToBottom(false);
+      },
+      onError: (Object error, StackTrace stack) {
+        isLoading.value = false;
+        ErrorPresenter.showSnackbar(
+          error,
+          feature: 'radiology_chat',
+          operation: 'watch_messages',
+        );
+      },
+    );
   }
 
   void _scrollToBottom([bool animated = true]) {
@@ -166,7 +179,9 @@ class RadiologyChatController extends GetxController {
   Future<void> pickImage() async {
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 85,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 78,
     );
     if (file == null) return;
     final bytes = kIsWeb ? await file.readAsBytes() : null;

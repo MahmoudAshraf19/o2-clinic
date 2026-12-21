@@ -45,9 +45,11 @@ class DoctorAppointmentsController extends GetxController {
   }
 
   void _listenToBookings(String doctorId) {
+    _bookingsSub?.cancel();
     _bookingsSub = _firestore
         .collection('bookings')
         .where('doctor.doctorId', isEqualTo: doctorId)
+        .limit(100)
         .snapshots()
         .listen(
           (snapshot) {

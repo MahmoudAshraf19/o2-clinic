@@ -98,6 +98,7 @@ class O2BackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Material(
       color: AppColors.surfaceOf(context),
       borderRadius: AppRadius.smAll,
@@ -113,7 +114,10 @@ class O2BackButton extends StatelessWidget {
             boxShadow: AppShadows.soft(context),
           ),
           child: Icon(
-            Icons.arrow_back_ios_new_rounded,
+            isRtl
+                ? Icons.arrow_forward_ios_rounded
+                : Icons.arrow_back_ios_new_rounded,
+            textDirection: TextDirection.ltr,
             size: 17,
             color: isDark ? AppColors.darkTextPrimary : AppColors.brandBlue,
           ),

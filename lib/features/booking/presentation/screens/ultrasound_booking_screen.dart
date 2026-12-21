@@ -1,12 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:o2_clinic/common/widgets/common_snackbar.dart';
-import '../../../../common/widgets/common_button.dart';
 import 'package:get/get.dart';
+import 'package:o2_clinic/common/widgets/common_snackbar.dart';
+import 'package:o2_clinic/features/booking/presentation/widgets/booking_kit.dart';
+import 'package:o2_clinic/features/chat_support/presentation/widgets/support_chat_widgets.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../../chat_support/presentation/widgets/support_chat_widgets.dart';
 import '../controllers/ultrasound_booking_controller.dart';
 import '../widgets/Ultrasound/ultrasound_data.dart';
 import 'ultrasound_confirm_screen.dart';
@@ -18,212 +17,151 @@ class UltrasoundBookingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final lang = Localizations.localeOf(context).languageCode;
     final controller = Get.put(UltrasoundBookingController());
     controller.setModel(model);
 
-    final isAuth = FirebaseAuth.instance.currentUser != null;
+    final loggedIn = (() { final u = FirebaseAuth.instance.currentUser; return u != null && !u.isAnonymous; })();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
-            _header(model.title),
-            if (!isAuth) ...[
-              const Spacer(),
-              const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: SupportAuthPrompt(),
-              ),
-              const Spacer(),
-            ] else ...[
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _calendar(controller, context),
-                    const SizedBox(height: 20),
-                    _slots(controller, context),
-                  ],
+            BkHeader(
+              title: l10n.booking,
+              subtitle: l10n.selectDateTime,
+              icon: Icons.graphic_eq_rounded,
+            ),
+            Expanded(
+              child: loggedIn
+                  ? ListView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                      children: [
+                        BkReveal(
+                          child: BkEntityCard(
+                            title: model.titleForLanguage(lang),
+                            subtitle: l10n.chooseYourPreferredDateAnd,
+                            fallbackIcon: Icons.graphic_eq_rounded,
+                          ),
+                        ),
+                        const SizedBox(height: 26),
+                        BkSectionTitle(Icons.calendar_month_rounded,
+                            l10n.availableDays,
+                            step: '1/2'),
+                        const SizedBox(height: 14),
+                        _days(controller, context),
+                        const SizedBox(height: 26),
+                        BkSectionTitle(
+                            Icons.schedule_rounded, l10n.timeSlots,
+                            step: '2/2'),
+                        const SizedBox(height: 14),
+                        _slots(controller, context),
+                      ],
+                    )
+                  : const Center(child: SupportAuthPrompt()),
+            ),
+            if (loggedIn)
+              Obx(
+                () => BkBookBar(
+                  time: controller.selectedSlot.value?.time,
+                  buttonText: l10n.continueBooking,
+                  onPressed: () => _continue(controller, context),
                 ),
               ),
-              _continue(controller, context),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _header(String title) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          const BackButton(),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _calendar(UltrasoundBookingController c, BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          AppLocalizations.of(context)!.availableDays,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+  Widget _days(UltrasoundBookingController c, BuildContext context) {
+    return Obx(() {
+      final selected = c.selectedDay.value;
+      return SizedBox(
+        height: 84,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          itemCount: c.days.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (_, i) {
+            final day = c.days[i];
+            return BkDayTile(
+              big: _localizeDayName(day.day, context),
+              bigSize: 14,
+              width: 88,
+              selected: selected == day,
+              onTap: () => c.selectDay(i),
+            );
+          },
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 92,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: c.days.length,
-            itemBuilder: (_, i) {
-              final day = c.days[i];
-              return Obx(() {
-                final isSelected = c.selectedDay.value == day;
-                return GestureDetector(
-                  onTap: () => c.selectDay(i),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 10),
-                    width: 74,
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary : AppColors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.border,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _localizeDayName(day.day, context),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? AppColors.white
-                                : AppColors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              });
-            },
-          ),
-        ),
-      ],
-    );
+      );
+    });
   }
 
   String _localizeDayName(String day, BuildContext context) {
+    final l = AppLocalizations.of(context)!;
     final lower = day.toLowerCase();
-    if (lower.contains('mon')) return AppLocalizations.of(context)!.monday;
-    if (lower.contains('tue')) return AppLocalizations.of(context)!.tuesday;
-    if (lower.contains('wed')) return AppLocalizations.of(context)!.wednesday;
-    if (lower.contains('thu')) return AppLocalizations.of(context)!.thursday;
-    if (lower.contains('fri')) return AppLocalizations.of(context)!.friday;
-    if (lower.contains('sat')) return AppLocalizations.of(context)!.saturday;
-    if (lower.contains('sun')) return AppLocalizations.of(context)!.sunday;
+    if (lower.contains('mon')) return l.monday;
+    if (lower.contains('tue')) return l.tuesday;
+    if (lower.contains('wed')) return l.wednesday;
+    if (lower.contains('thu')) return l.thursday;
+    if (lower.contains('fri')) return l.friday;
+    if (lower.contains('sat')) return l.saturday;
+    if (lower.contains('sun')) return l.sunday;
     return day;
   }
 
   Widget _slots(UltrasoundBookingController c, BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Obx(() {
       final day = c.selectedDay.value;
       if (day == null) {
-        return Text(AppLocalizations.of(context)!.pleaseSelectDateFirst);
+        return BkEmptyNote(
+          icon: Icons.touch_app_rounded,
+          text: l10n.pleaseSelectDateFirst,
+        );
       }
 
+      final selectedIdx = c.selectedSlotIndex.value;
       return Wrap(
         spacing: 10,
         runSpacing: 10,
         children: List.generate(day.slots.length, (i) {
           final slot = day.slots[i];
-          final selected = c.selectedSlotIndex.value == i;
-
-          return GestureDetector(
+          return BkSlotChip(
+            label: bkTime(context, slot.time),
+            sub: slot.isFull
+                ? l10n.full
+                : '${slot.remainingSlots} ${l10n.available}',
+            selected: selectedIdx == i,
+            disabled: slot.isFull,
             onTap: () => c.selectSlot(i),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: slot.isFull
-                    ? AppColors.grey300
-                    : selected
-                    ? AppColors.primary
-                    : AppColors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: slot.isFull ? AppColors.grey : AppColors.primary,
-                ),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    slot.time
-                        .replaceAll('AM', AppLocalizations.of(context)!.am)
-                        .replaceAll('PM', AppLocalizations.of(context)!.pm),
-                    style: TextStyle(
-                      color: selected ? AppColors.white : AppColors.black,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    slot.isFull
-                        ? AppLocalizations.of(context)!.full
-                        : "${slot.remainingSlots} ${AppLocalizations.of(context)!.available}",
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: selected ? AppColors.white70 : AppColors.black54,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           );
         }),
       );
     });
   }
 
-  Widget _continue(UltrasoundBookingController c, BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: CommonButton(
-        onPressed: () {
-          if (!c.canContinue()) {
-            CommonSnackbar.showError(title: AppLocalizations.of(context)!.error, message: AppLocalizations.of(context)!.selectionRequired);
-            return;
-          }
+  void _continue(UltrasoundBookingController c, BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (!c.canContinue()) {
+      CommonSnackbar.showError(
+        title: l10n.error,
+        message: l10n.selectionRequired,
+      );
+      return;
+    }
 
-          Get.to(
-            () => UltrasoundConfirmScreen(
-              model: model,
-              date: DateTime.now(),
-              time: c.selectedSlot.value!.time,
-            ),
-          );
-        },
-        text: AppLocalizations.of(context)!.continueBooking,
-        type: CommonButtonType.primary,
-        backgroundColor: AppColors.primary,
-        borderRadius: BorderRadius.circular(12),
-        height: 50,
-        textStyle: const TextStyle(
-          color: AppColors.white,
-          fontWeight: FontWeight.bold,
-        ),
+    Get.to(
+      () => UltrasoundConfirmScreen(
+        model: model,
+        date: DateTime.now(),
+        time: c.selectedSlot.value!.time,
       ),
     );
   }

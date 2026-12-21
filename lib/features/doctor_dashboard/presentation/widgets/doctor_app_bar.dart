@@ -1,7 +1,6 @@
 import 'package:o2_clinic/core/widgets/cached_image_widget.dart';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import 'package:get/get.dart';
@@ -22,10 +21,7 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    const primary = AppColors.colorFF00685F;
-    const primaryContainer = AppColors.colorFF158278;
-    const surfaceContainerLow = AppColors.surfaceContainerLow;
-
+    final accent = AppColors.primaryAccentOf(context);
     final doctorNav = Get.find<DoctorNavigationController>();
 
     return Obx(() {
@@ -43,9 +39,9 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
       return Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          border: const Border(
-            bottom: BorderSide(color: AppColors.color33BDC9C6, width: 1),
+          color: AppColors.surfaceOf(context),
+          border: Border(
+            bottom: BorderSide(color: AppColors.borderOf(context), width: 1),
           ),
         ),
         child: SafeArea(
@@ -64,17 +60,17 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: primaryContainer.withValues(alpha: 0.20),
+                            color: accent.withValues(alpha: 0.14),
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: primary.withValues(alpha: 0.10),
+                              color: AppColors.borderOf(context),
                               width: 1,
                             ),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child:
                               image == null || image.toString().trim().isEmpty
-                              ? const Icon(Icons.person, color: primary)
+                              ? Icon(Icons.person, color: accent)
                               : CachedImageWidget(
                                   imageUrl: image.toString(),
                                   key: ValueKey(image.toString()),
@@ -121,12 +117,17 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
                                       AppLocalizations.of(
                                         context,
                                       )!.hiName(drName),
-                                      style: GoogleFonts.inter(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.colorFF134E4A,
-                                        height: 1.1,
-                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.textPrimaryOf(
+                                              context,
+                                            ),
+                                            height: 1.1,
+                                          ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -138,13 +139,15 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
                                 DateFormat(
                                   'd MMMM, yyyy',
                                 ).format(DateTime.now()),
-                                style: GoogleFonts.inter(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.colorFF64748B,
-                                  letterSpacing: 1.1,
-                                  height: 1.1,
-                                ),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondaryOf(context),
+                                      height: 1.1,
+                                    ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -171,17 +174,17 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
                     clipBehavior: Clip.none,
                     children: [
                       Container(
-                        width: 32,
-                        height: 32,
-                        decoration: const BoxDecoration(
-                          color: surfaceContainerLow,
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.elevatedSurfaceOf(context),
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
-                        child: const Icon(
+                        child: Icon(
                           Icons.notifications_none,
                           size: 20,
-                          color: primary,
+                          color: accent,
                         ),
                       ),
                       Obx(() {
@@ -204,19 +207,19 @@ class DoctorAppBar extends StatelessWidget implements PreferredSizeWidget {
                             ? '99+'
                             : unreadCount.toString();
 
-                        return Positioned(
+                        return PositionedDirectional(
                           top: -4,
-                          right: -4,
+                          end: -4,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 4,
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.colorFFFF4B4B,
+                              color: AppColors.error,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: AppColors.white,
+                                color: AppColors.surfaceOf(context),
                                 width: 1.5,
                               ),
                             ),

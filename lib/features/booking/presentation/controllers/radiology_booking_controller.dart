@@ -3,7 +3,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
 import 'clinical_booking_controller.dart';
 import 'package:o2_clinic/features/booking/data/models/booking_request_models.dart';
+import 'package:o2_clinic/features/booking/data/services/booking_backend_client.dart';
 import 'package:o2_clinic/features/booking/data/services/fs_bookings_firestore_service.dart';
+import 'package:o2_clinic/features/booking/data/services/slot_capacity_watcher.dart';
+import 'package:o2_clinic/common/controllers/global_auth_controller.dart';
+import 'package:o2_clinic/core/errors/error_localizer.dart';
+import 'package:o2_clinic/core/errors/exception_mapper.dart';
+import 'package:o2_clinic/core/utils/name_utils.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../common/app_constants.dart';
@@ -21,8 +27,10 @@ class RadiologyAppointmentBookingController extends GetxController {
 
   final availableDates = <DateTime>[].obs;
   final availableTimes = <String>[].obs;
+  final fullTimes = <String>{}.obs;
 
   final isSubmitting = false.obs;
+  final SlotCapacityWatcher _slotWatcher = SlotCapacityWatcher();
 
   @override
   void onInit() {
@@ -84,10 +92,34 @@ class RadiologyAppointmentBookingController extends GetxController {
     // We will generate 30 min slots based on the timeRange string
     final slots = _generateSlotsFromRange(timeRange.toString(), date);
     availableTimes.assignAll(slots);
+    fullTimes.clear();
+
+    _slotWatcher.watch(
+      type: 'imaging',
+      resourceId: service.id,
+      dateKey: BookingsFirestoreService.formatDate(date),
+      slots: slots,
+      fallbackMaxCapacity: 1,
+      onChanged: (full) {
+        fullTimes
+          ..clear()
+          ..addAll(full);
+        if (selectedTime.value.isNotEmpty && full.contains(selectedTime.value)) {
+          selectedTime.value = '';
+        }
+      },
+    );
   }
 
   void selectTime(String time) {
+    if (fullTimes.contains(time)) return;
     selectedTime.value = time;
+  }
+
+  @override
+  void onClose() {
+    _slotWatcher.dispose();
+    super.onClose();
   }
 
   List<String> _generateSlotsFromRange(String range, DateTime selectedDate) {
@@ -179,57 +211,57 @@ class RadiologyAppointmentBookingController extends GetxController {
       );
     }
 
+    if (isSubmitting.value) {
+      return BookingResult(
+        success: false,
+        message: "Booking is already being processed.",
+        bookingId: null,
+        bookedCount: 0,
+        maxBookings: 0,
+      );
+    }
+
     isSubmitting.value = true;
 
     try {
       if (existingBookingId != null && existingBookingId.isNotEmpty) {
-        // Update the existing pending booking
-        final amount =
-            finalAmount ?? (num.tryParse(service.price.toString()) ?? 0);
-
-        await FirebaseFirestore.instance
-            .collection('bookings')
-            .doc(existingBookingId)
-            .update({
-              'status.current': 'confirmed',
-              'status.history': FieldValue.arrayUnion([
-                {
-                  'status': 'confirmed',
-                  'changed_at': FieldValue.serverTimestamp(),
-                  'changed_by': 'user',
-                  'note': 'Confirmed after price inquiry',
-                },
-              ]),
-              'payment.amount': amount,
-              'payment.discount': ?discountData,
-              'timeline.confirmedAt': FieldValue.serverTimestamp(),
-            });
-
-        // Also update the inquiry if any
-        final inquiries = await FirebaseFirestore.instance
-            .collection('radiology_price_inquiries')
-            .where('uid', isEqualTo: user.uid)
-            .get();
-        for (var doc in inquiries.docs) {
-          if (doc.id == existingBookingId) {
-            await doc.reference.update({'status': 'confirmed'});
-          }
-        }
+        // Atomic, idempotent backend confirmation (fixes serverTimestamp-in-arrayUnion crash
+        // and enforces server-side coupon validation & redemption).
+        final resp = await BookingBackendClient.instance.confirmRadiologyBooking(
+          bookingId: existingBookingId,
+          discountCodeId: discountData?['code_id']?.toString(),
+        );
 
         return BookingResult(
-          success: true,
-          message: "Booking confirmed successfully",
-          bookingId: existingBookingId,
-          bookedCount: 1,
-          maxBookings: 1,
+          success: resp.success,
+          message: resp.message,
+          bookingId: resp.bookingId ?? existingBookingId,
+          bookedCount: resp.bookedCount,
+          maxBookings: resp.maxCapacity,
         );
       } else {
-        // Create a new booking
+        final userData = Get.isRegistered<GlobalAuthController>()
+            ? Get.find<GlobalAuthController>().currentUserData.value
+            : null;
+        final resolvedName = NameUtils.fromUserMap(
+          userData,
+          fallback: user.displayName ?? "Patient",
+        );
+        final phoneMap = userData?['phone'] is Map
+            ? Map<String, dynamic>.from(userData!['phone'] as Map)
+            : null;
+        final countryCode = phoneMap?['country_code']?.toString() ??
+            phoneMap?['countryCode']?.toString() ??
+            '';
+        final number = phoneMap?['number']?.toString() ??
+            user.phoneNumber ??
+            '';
+
         final userInfo = BookingUserInfo(
           userId: user.uid,
-          name: user.displayName ?? "Patient",
-          countryCode: "+20",
-          number: user.phoneNumber?.replaceAll("+20", "") ?? "1234567890",
+          name: resolvedName,
+          countryCode: countryCode,
+          number: number,
         );
 
         final serviceApi = BookingsFirestoreService();
@@ -248,10 +280,16 @@ class RadiologyAppointmentBookingController extends GetxController {
 
         return result;
       }
-    } catch (e) {
+    } catch (e, stack) {
+      final mapped = ExceptionMapper.map(
+        e,
+        stackTrace: stack,
+        feature: 'radiology_booking',
+        operation: 'create_imaging_booking',
+      );
       return BookingResult(
         success: false,
-        message: "Booking error: $e",
+        message: ErrorLocalizer.message(mapped),
         bookingId: null,
         bookedCount: 0,
         maxBookings: 0,
@@ -285,11 +323,35 @@ class RadiologyAppointmentBookingController extends GetxController {
 
     isSubmitting.value = true;
     try {
+      final userData = Get.isRegistered<GlobalAuthController>()
+          ? Get.find<GlobalAuthController>().currentUserData.value
+          : null;
+      final fullName = NameUtils.fromUserMap(userData);
+      final resolvedName = fullName.isNotEmpty
+          ? fullName
+          : (user.displayName?.trim().isNotEmpty == true
+              ? user.displayName!.trim()
+              : 'Patient');
+      final rawPhone = userData?['phone'];
+      final phoneMap = rawPhone is Map
+          ? Map<String, dynamic>.from(rawPhone)
+          : <String, dynamic>{};
+      final resolvedCode =
+          phoneMap['country_code']?.toString().trim().isNotEmpty == true
+              ? phoneMap['country_code'].toString().trim()
+              : '+970';
+      final resolvedNumber =
+          phoneMap['number']?.toString().trim().isNotEmpty == true
+              ? phoneMap['number'].toString().trim()
+              : (phoneMap['full_phone']?.toString().trim() ??
+                  user.phoneNumber ??
+                  '');
+
       final userInfo = BookingUserInfo(
         userId: user.uid,
-        name: user.displayName ?? "Patient",
-        countryCode: "+20",
-        number: user.phoneNumber?.replaceAll("+20", "") ?? "1234567890",
+        name: resolvedName,
+        countryCode: resolvedCode,
+        number: resolvedNumber,
       );
 
       final serviceApi = BookingsFirestoreService();
@@ -307,21 +369,22 @@ class RadiologyAppointmentBookingController extends GetxController {
         amount: num.tryParse(service.price.toString()) ?? 0,
         currency: AppConstants.currencyName,
         discountData: null,
+        initialStatus: 'pending_price',
       );
 
-      // Force status to pending_price so it shows up correctly in appointments but requires pricing
-      if (result.success && result.bookingId != null) {
-        await FirebaseFirestore.instance
-            .collection('bookings')
-            .doc(result.bookingId)
-            .update({'status.current': 'pending_price'});
-      }
-
+      // Status lifecycle is authoritative on the backend (Cloud Functions);
+      // direct client writes to `bookings/*` are blocked by Firestore security rules.
       return result;
-    } catch (e) {
+    } catch (e, stack) {
+      final mapped = ExceptionMapper.map(
+        e,
+        stackTrace: stack,
+        feature: 'radiology_booking',
+        operation: 'create_imaging_booking',
+      );
       return BookingResult(
         success: false,
-        message: "Booking error: $e",
+        message: ErrorLocalizer.message(mapped),
         bookingId: null,
         bookedCount: 0,
         maxBookings: 0,
