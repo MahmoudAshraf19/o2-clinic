@@ -6,7 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/o2_page_header.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../chat_support/presentation/screens/chat_room_screen.dart';
-import '../../../contact_us/presentation/screens/our_location_screen.dart';
+import '../../../chat_support/presentation/screens/chat_room_screen.dart';
 
 class LabTestsScreen extends StatelessWidget {
   const LabTestsScreen({super.key});
@@ -95,7 +95,7 @@ class LabTestsScreen extends StatelessWidget {
                   text: AppLocalizations.of(context)!.callUs,
                   icon: Icons.phone_rounded,
                   onPressed: () {
-                    Get.to(() => const OurLocationScreen());
+                    Get.to(() => const ChatRoomScreen());
                   },
                 ),
                 const SizedBox(height: 28),

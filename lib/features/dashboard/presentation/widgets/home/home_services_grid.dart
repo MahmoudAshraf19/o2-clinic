@@ -3,14 +3,15 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:o2_clinic/l10n/app_localizations.dart';
 
+import '../../../../../core/motion/app_transitions.dart';
 import '../../../../../core/routes/app_routes.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_tokens.dart';
 import '../../../../appointments/presentation/screens/my_appointments_screen.dart';
+import '../../../../booking/presentation/screens/booking_screen.dart';
 import '../../../../booking/presentation/screens/cosmetic_services_screen.dart';
 import '../../../../booking/presentation/screens/lab_tests_screen.dart';
 import '../../../../booking/presentation/screens/radiology_services_screen.dart';
-import '../../../../contact_us/presentation/screens/our_location_screen.dart';
 import '../../../../services/presentation/screens/medical_devices_screen.dart';
 import '../../../data/models/dashboard_quick_action_model.dart';
 import '../../controllers/dashboard_controller.dart';
@@ -74,7 +75,7 @@ class _ServiceTile extends StatelessWidget {
       case 'appointments':
         Get.to(() => const MyAppointmentsScreen());
       case 'location':
-        Get.to(() => const OurLocationScreen());
+        O2Nav.to(() => const BookingScreen(showBackButton: true), type: O2TransitionType.fadeScale);
       case 'doctor':
         Get.toNamed(AppRoutes.allDoctors);
       case 'radiology':
@@ -94,7 +95,7 @@ class _ServiceTile extends StatelessWidget {
         lang == 'ar' ? ar : (lang == 'he' ? he : en);
 
     return switch (item.id) {
-      'location' => pick('Our Location', 'موقعنا', 'המיקום שלנו'),
+      'location' => pick('Book Service', 'احجز خدمة', 'הזמן שירות'),
       'doctor' => pick('Find Doctor', 'ابحث عن طبيب', 'חפש רופא'),
       'radiology' => pick('Radiology', 'حجز أشعة', 'רדיולוגיה'),
       'lab' => pick('Lab Tests', 'تحاليل', 'בדיקות מעבדה'),

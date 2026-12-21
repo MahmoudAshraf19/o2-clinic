@@ -59,8 +59,6 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>O2 Clinic uses your camera to take profile photos and capture images or videos for clinic support and doctor chat.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>O2 Clinic uses your location while the app is open to show directions and distance to the medical center.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O2 Clinic uses your microphone to record voice notes when communicating with doctors and clinic support.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

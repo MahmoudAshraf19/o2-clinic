@@ -12,7 +12,7 @@ import '../../../../core/routes/app_routes.dart';
 import '../../../booking/presentation/screens/radiology_services_screen.dart';
 import '../../../booking/presentation/screens/cosmetic_services_screen.dart';
 import '../../../booking/presentation/screens/lab_tests_screen.dart';
-import '../../../contact_us/presentation/screens/our_location_screen.dart';
+import '../../../booking/presentation/screens/booking_screen.dart';
 import '../../../services/presentation/screens/medical_devices_screen.dart';
 
 class DashboardQuickActions extends StatelessWidget {
@@ -68,7 +68,7 @@ class _QuickActionCard extends StatelessWidget {
           if (data.id == 'appointments') {
             Get.to(() => const MyAppointmentsScreen());
           } else if (data.id == 'location') {
-            Get.to(() => const OurLocationScreen());
+            Get.to(() => const BookingScreen(showBackButton: true));
           } else if (data.id == 'doctor') {
             Get.toNamed(AppRoutes.allDoctors);
           } else if (data.id == 'radiology') {

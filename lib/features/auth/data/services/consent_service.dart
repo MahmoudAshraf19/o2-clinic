@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/services/firestore/firestore_paths.dart';
@@ -31,12 +30,7 @@ class ConsentService {
   }
 
   Future<String> _appVersion() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      return '${info.version}+${info.buildNumber}';
-    } catch (_) {
-      return '1.0.0';
-    }
+    return '1.0.0+1';
   }
 
   /// Checks whether [uid] has already accepted the current policy & terms versions.
