@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+2
 
 environment:
-  sdk: ^3.10.4
+  sdk: ^3.11.1
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -37,7 +37,7 @@ dependencies:
   get: ^4.7.3
   provider: ^6.1.5+1
   firebase_core: ^4.9.0
-  cloud_firestore: ^6.4.1
+  cloud_firestore: ^6.5.0
   google_fonts: ^8.0.2
   path_provider: ^2.1.1
   intl: ^0.20.2
@@ -66,8 +66,6 @@ dependencies:
   timezone: ^0.9.4
   flutter_html: ^3.0.0
   flutter_svg: ^2.3.0
-  flutter_native_splash: ^2.4.8
-  
   path: any
   uuid: any
   flutter_web_plugins:
@@ -83,7 +81,7 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
-  flutter_native_splash: ^2.4.8
+  flutter_native_splash: ^2.4.7
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
